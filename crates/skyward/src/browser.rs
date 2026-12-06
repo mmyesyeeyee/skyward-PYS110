@@ -18,7 +18,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 /// 浏览器打开的第一页。
-const HOME_URL: &str = "https://www.baidu.com";
+const HOME_URL: &str = "https://cn.bing.com";
 
 /// 预先放好的 WPE 运行时。有这个文件就不联网下载：
 ///   adb push runtime.xz /data/local/tmp/skyward-browser/runtime.xz
