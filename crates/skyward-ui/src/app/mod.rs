@@ -386,6 +386,8 @@ pub enum Action {
     UpdateSkyward,
     /// Stop downloading the build.
     StopSkywardUpdate,
+    /// Open the browser, which takes the screen until it is left.
+    Browser,
     /// A control whose work is not wired up yet; touching it says so.
     Unavailable(&'static str),
 }
@@ -593,6 +595,9 @@ pub enum Effect {
     /// Merge the update that waits in the slot the phone runs from,
     /// telling how it goes with [`App::set_update`].
     Merge,
+    /// Run the browser: a WebKit engine in a sandbox of its own, whose
+    /// frames the screen shows until it is left.
+    Browser,
 }
 
 enum Drag {

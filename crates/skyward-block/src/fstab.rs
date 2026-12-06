@@ -4,8 +4,17 @@
 use anyhow::{Context, Result};
 use std::path::{Path, PathBuf};
 
-/// Where the phone's own partitions keep the table.
-pub const FILES: [&str; 2] = ["/vendor/etc/fstab.qcom", "/odm/etc/fstab.qcom"];
+/// Where the phone's own partitions keep the table: Qualcomm's phones under
+/// the name of their platform, MediaTek's under the name of their own, and
+/// some phones under a name of the recovery's own in the odm partition.
+pub const FILES: [&str; 6] = [
+    "/vendor/etc/fstab.qcom",
+    "/odm/etc/fstab.qcom",
+    "/vendor/etc/fstab.mt6878",
+    "/vendor/etc/fstab.emmc",
+    "/odm/etc/fstab.mt6878",
+    "/odm/etc/fstab.emmc",
+];
 
 /// One filesystem the phone knows about.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,16 +60,47 @@ pub fn entries(text: &str) -> Vec<Entry> {
     out
 }
 
+/// The folders a phone may keep its table in, besides the ones named in
+/// [`FILES`]: the vendor and odm partitions, and the ramdisk's own etc.
+const FOLDERS: [&str; 2] = ["/vendor/etc", "/odm/etc"];
+
 /// Every entry of the phone's own table, read from wherever the table is.
+/// A table is named after the platform it is of, as Qualcomm's `fstab.qcom`
+/// and MediaTek's `fstab.mt6878`; each folder is searched for tables of any
+/// name, so a phone whose platform the recovery has never heard of is read
+/// as well. An entry two tables both name is kept once.
 fn table() -> Result<Vec<Entry>> {
-    let mut out = Vec::new();
-    for file in FILES {
-        let text = match std::fs::read_to_string(file) {
+    let mut out: Vec<Entry> = Vec::new();
+    let mut files: Vec<String> = FILES.iter().map(|f| f.to_string()).collect();
+    for folder in FOLDERS {
+        let listed = match std::fs::read_dir(folder) {
+            Ok(listed) => listed,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e).with_context(|| format!("read {folder}")),
+        };
+        for entry in listed {
+            let entry = entry.with_context(|| format!("read {folder}"))?;
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if !name.starts_with("fstab.") {
+                continue;
+            }
+            let path = entry.path().to_string_lossy().into_owned();
+            if !files.contains(&path) {
+                files.push(path);
+            }
+        }
+    }
+    for file in files {
+        let text = match std::fs::read_to_string(&file) {
             Ok(text) => text,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
             Err(e) => return Err(e).with_context(|| format!("read {file}")),
         };
-        out.extend(entries(&text));
+        for entry in entries(&text) {
+            if !out.contains(&entry) {
+                out.push(entry);
+            }
+        }
     }
     Ok(out)
 }

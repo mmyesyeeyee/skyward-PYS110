@@ -327,6 +327,14 @@ pub mod kms {
         matches!(interface, connector::Interface::DSI | connector::Interface::EmbeddedDisplayPort | connector::Interface::LVDS)
     }
 
+    /// Whether the phone's panel is lit through the backlight class, as
+    /// Qualcomm's panels are, rather than through the LED class, as
+    /// MediaTek's are. A recovery has no backlight device to drive where the
+    /// panel is lit that way.
+    fn has_backlight_device() -> bool {
+        std::fs::read_dir("/sys/class/backlight").is_ok_and(|mut dirs| dirs.next().is_some())
+    }
+
     /// Commit without blocking and wait for the flip event, so a commit the
     /// display never completes surfaces as an error instead of an endless
     /// wait.
@@ -505,6 +513,13 @@ pub mod kms {
         conn: connector::Handle,
         lp: Option<(property::Handle, u64, u64)>,
         power: Power,
+        /// The panel is left powered however dark the screen goes: only the
+        /// backlight is taken down and up, and no commit rests or stops the
+        /// panel. Some display drivers, MediaTek's among them, do not come
+        /// back from the commit that stops their CRTC, and the phone hangs
+        /// with the screen dark; a recovery loses nothing by keeping the
+        /// panel up, and its own black frame hides it.
+        keep_on: bool,
         /// The display came on again in the panel's preferred mode, and the
         /// panel has yet to switch to its fastest.
         slow: bool,
@@ -727,6 +742,13 @@ pub mod kms {
                 Ok((id, _)) => Some((id, enum_value(&card, id, "ON")?, enum_value(&card, id, "LP2")?)),
                 Err(_) => None,
             };
+            // A display driver that reaches its panel through the LED class,
+            // as MediaTek's does, keeps the panel up itself and stops at no
+            // commit the recovery sends it: the panel stays powered and only
+            // the backlight goes down, which the driver's own brightness
+            // file takes. Qualcomm's drivers have their backlight in the
+            // backlight class and rest and stop their panel as asked.
+            let keep_on = !has_backlight_device();
             let conn = conn.handle();
             let s = KmsSurface {
                 card,
@@ -743,6 +765,7 @@ pub mod kms {
                 conn,
                 lp,
                 power: Power::On,
+                keep_on,
                 slow: false,
                 w,
                 h,
@@ -774,7 +797,7 @@ pub mod kms {
         /// turns off. A touch controller that follows the panel, as
         /// Xiaomi's do, rests with it either way.
         pub fn rest(&mut self) -> Result<()> {
-            if self.power != Power::On {
+            if self.power != Power::On || self.keep_on {
                 return Ok(());
             }
             let Some((id, _, rest)) = self.lp else { return self.turn_off() };
@@ -788,9 +811,10 @@ pub mod kms {
 
         /// Turn the display off: the panel and the display processor feeding
         /// it stop drawing power. The next frame presented turns it on
-        /// again.
+        /// again. A panel that is kept up is only left showing the black
+        /// frame it was last given.
         pub fn turn_off(&mut self) -> Result<()> {
-            if self.power == Power::Off {
+            if self.power == Power::Off || self.keep_on {
                 return Ok(());
             }
             self.settle()?;

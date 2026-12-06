@@ -44,12 +44,25 @@ pub fn storage_key(service: &KeyMint, entry: &Entry, encryption: &Encryption) ->
 /// The key a directory holds, in the form the storage hardware takes for
 /// this start of the phone. A key the hardware holds never appears as
 /// itself: what comes back is wrapped again, for this start only.
+///
+/// Where the key is wrapped for the hardware, the blob the phone's own key
+/// service wrote is what that service turns into the form for this start:
+/// the service reads the blob itself, as Android's vold hands it over, and
+/// a key the service cannot read as a blob of its own is turned away. Where
+/// the key is wrapped by nothing the hardware keeps, the key comes apart
+/// here and is given as it is.
 fn hardware_key(service: &KeyMint, dir: &Path, wrapped: bool) -> Result<Vec<u8>> {
     let stored = StoredKey::load(dir).with_context(|| format!("read the key in {}", dir.display()))?;
-    let key = stored.unwrap(Unwrap::Hardware(service)).with_context(|| format!("unwrap the key in {}", dir.display()))?;
     match wrapped {
-        true => service.ephemeral_storage_key(&key).with_context(|| format!("make the key in {} usable now", dir.display())),
-        false => Ok(key),
+        true => {
+            let blob = stored
+                .key_blob()
+                .with_context(|| format!("the key in {} is not wrapped by the phone's own key service, so the hardware cannot be given it", dir.display()))?;
+            service
+                .ephemeral_storage_key(blob)
+                .with_context(|| format!("make the key in {} usable now, its blob {} bytes", dir.display(), blob.len()))
+        }
+        false => stored.unwrap(Unwrap::Hardware(service)).with_context(|| format!("unwrap the key in {}", dir.display())),
     }
 }
 
@@ -105,7 +118,16 @@ fn open(keys: Option<&KeyMint>, entries: &[Entry]) -> Result<Opened> {
             false => None,
         };
         std::fs::create_dir_all(MOUNT).with_context(|| format!("make {MOUNT}"))?;
-        mount::mount(&reached.device, Path::new(MOUNT), &entry.filesystem, &entry.options)?;
+        // A phone's own table is read by its `fs_mgr`, which keeps some of
+        // the words it carries for itself; handed to the kernel whole, a word
+        // the filesystem does not take fails the mount outright, as
+        // `inlinecrypt` does on a kernel that encrypts files without the
+        // storage hardware. So a word that stops it is left out, and the
+        // mount goes on without it.
+        let refused = mount::mount_without_refused(&reached.device, Path::new(MOUNT), &entry.filesystem, &entry.options)?;
+        if !refused.is_empty() {
+            eprintln!("{} is mounted without {}", MOUNT, refused.join(", "));
+        }
         Ok((checked, entry.filesystem.clone()))
     })();
     match mounted {

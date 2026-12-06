@@ -1,0 +1,213 @@
+# OnePlus Turbo 6X (PYS110), MediaTek Dimensity 7360 SUPER (MT6878), ColorOS 16.
+#
+# This phone has no recovery partition: the stock recovery ramdisk is the
+# second vendor ramdisk fragment of the vendor_boot image, named "recovery"
+# and marked as such in its fragment table. Skyward is packed into that
+# fragment instead of a recovery partition, by tools/vbpack.py; the platform
+# fragment, the dtb and the fragment table are left as the phone's own build
+# made them.
+
+[device]
+codename = "pys110"
+brand = "OnePlus"
+model = "OnePlus Turbo 6X"
+ab = true
+soc = { hans = "联发科 天玑 7360 SUPER", hant = "聯發科 天璣 7360 SUPER", en = "MediaTek Dimensity 7360 SUPER" }
+os_version_prop = "ro.build.display.id"
+
+[display]
+width = 1080
+height = 2400
+density = 480
+diagonal = 6.72
+corner_radius = 0
+# The panel's own driver takes the backlight from 1 to 3663, and the LED
+# class offers no normal maximum to scale to: the pages' own start of a
+# tenth is too dim to read the screen by, so they start lit fully.
+brightness = 1.0
+# The port comes up with adb alone: storage is offered from the settings
+# page when it is wanted, and a port that carries only adb comes up faster.
+file_transfer = true
+
+# The first stage loads the recovery's modules from the platform fragment
+# before Skyward starts, so nothing is loaded here. The touchscreen is OPPO's
+# td4377 panel driver (oplus_bsp_tp_td4377_noflash), which the platform
+# fragment's modules.load.recovery already brings up; it reports touches
+# through the input device named "touchpanel". The display is MediaTek's
+# DRM driver (/dev/dri/card0, connector card0-DSI-1) and lights the panel
+# through the LED class, /sys/class/leds/lcd-backlight, rather than through
+# /sys/class/backlight as a Qualcomm panel does.
+[modules]
+# In this order: the generic kernel's own modules come first, because the
+# copies under /vendor are of other builds and one of them -- rfkill -- is
+# there and in system_dlkm both, where only the kernel's own will load.
+sources = ["system_dlkm", "vendor", "vendor_dlkm", "vendor_boot"]
+
+# The persist partition, which the phone's own table mounts at
+# /mnt/vendor/persist: the secure world keeps its files there, and the
+# sensors' calibration and the WLAN's MAC address are there as well.
+#
+# nvdata is the other one, at /mnt/vendor/nvdata: the wireless driver's
+# calibration is in APCFG/APRDEB there, and the phone's own wlan_assistant
+# reads it and hands it to the driver before the driver will power the chip
+# on. It watches that folder, so the folder has to be there before the
+# assistant starts -- otherwise it has nothing to watch and never pushes
+# anything, and /dev/wmtWifi answers "Invalid pointer" for ever after.
+[partitions]
+mounted = ["persist", "nvdata"]
+
+# The vibration motor is MediaTek's, through the LED class at
+# /sys/class/leds/vibrator (brightness and duration); it gives no resonant
+# frequency, so no click is made from samples.
+
+# What a backup of the baseband and EFS takes on this SoC: the baseband's
+# settings in nvdata, nvram and nvcfg, the radio's file system (fsg/fsc),
+# and the calibration data in persist and protect1/protect2.
+[backup]
+efs = ["nvdata", "nvram", "nvcfg", "fsg", "fsc", "persist", "protect1", "protect2"]
+
+# Where ColorOS keeps logs in the data partition.
+[wipe]
+logs = [
+    "/data/opluslog",
+    "/data/vendor/ramdump",
+    "/data/vendor/ssrdump",
+    "/data/vendor/tombstones",
+    "/data/vendor/wlan_logs",
+]
+
+# The programs the phone's own init runs to reach its keys, which a recovery
+# runs none of: the secure world is Trustonic's over MediaTek's TrustZone.
+# mobicore opens the secure world's driver (mcDrvModule-ffa, which the
+# recovery's first stage already loads) and loads the t-drivers it is given
+# from /vendor/app/mcRegistry and /odm/vendor/app/mcRegistry, keeping their
+# sessions under /mnt/vendor/persist/mcRegistry. Once it is up it sets
+# ro.vendor.trustonic.ready, which is what the phone's own gatekeeper script
+# waits for; the recovery starts the credential service afterwards anyway,
+# so the property is only read here. The key service and the credential
+# service are found from the installed system's partitions as usual.
+[[service]]
+path = "/vendor/bin/mcDriverDaemon"
+args = [
+    "--P1", "/mnt/vendor/persist/mcRegistry",
+    "-r", "/vendor/app/mcRegistry/06090000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/020f0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/05120000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/05120000000000000000000000000001.drbin",
+    "-r", "/vendor/app/mcRegistry/05160000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/020b0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/05070000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/030b0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/03100000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/030c0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/032c0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/034c0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/035c0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/036c0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/037c0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/070c0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/090b0000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/07060000000000000000000000007169.drbin",
+    "-r", "/vendor/app/mcRegistry/07070000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/07210000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/08070000000000000000000000008270.drbin",
+    "-r", "/vendor/app/mcRegistry/07407000000000000000000000000000.drbin",
+    "-r", "/vendor/app/mcRegistry/40188311faf343488db888ad39496f9a.drbin",
+    "-r", "/vendor/app/mcRegistry/4be4f7dc1f2c11e5b5f7727283247c7f.drbin",
+    "-r", "/vendor/app/mcRegistry/5020170115e016302017012521300000.drbin",
+    "-r", "/vendor/app/mcRegistry/6b3f5fa0f8cf55a7be2582587d62d63a.drbin",
+    "-r", "/vendor/app/mcRegistry/9073f03a9618383bb1856eb3f990babd.drbin",
+    "-r", "/vendor/app/mcRegistry/0f5eed3c3b5a47afacca69a84bf0efad.drbin",
+    "-r", "/odm/vendor/app/mcRegistry/031c0000000000000000000000000000.drbin",
+    "-r", "/odm/vendor/app/mcRegistry/030c0000000000000000000000000000.drbin",
+    "-r", "/odm/vendor/app/mcRegistry/033c0000000000000000000000000000.drbin",
+    "-r", "/odm/vendor/app/mcRegistry/034c0000000000000000000000000000.drbin",
+    "-r", "/odm/vendor/app/mcRegistry/035c0000000000000000000000000000.drbin",
+    "-r", "/odm/vendor/app/mcRegistry/09070000000000000000000000000000.drbin",
+    "-r", "/odm/vendor/app/mcRegistry/6b3f5fa0f8cf55a7be2582587d62d63a.drbin",
+]
+libraries = ["/system/lib64", "/vendor/lib64", "/vendor/lib64/hw"]
+user = "system"
+groups = ["system"]
+ready_property = "ro.vendor.trustonic.ready"
+
+# The nodes MediaTek's TrustZone driver makes, which the phone's own ueventd
+# rules give to the account mobicore runs as; a recovery's rules keep none of
+# the vendor partition's, so they are given here.
+[[owners]]
+user = "system"
+group = "system"
+mode = 0o600
+paths = ["/dev/mobicore"]
+
+[[owners]]
+user = "system"
+group = "system"
+mode = 0o660
+paths = ["/dev/mobicore-user"]
+
+# The WLAN is MediaTek's connsys (MT6653) on the cnss platform driver:
+# conninfra plus wlan_drv_gen4m_6878 and wmt_chrdev_wifi_connac2 from
+# /vendor/lib/modules, with its firmware read from the connsys_wifi
+# partition. It is left out until the recovery has been brought up on the
+# phone and those paths read from it.
+#
+# The wireless chip is MediaTek's MT6631 behind an MT6878, on the connac2
+# driver. Its modules do not load in one pass: conninfra.ko brings the bus up
+# and makes /dev/conninfra_dev, and only then does conninfra_loader download
+# the firmware through it and answer which chip is there -- the answer the
+# wireless driver asks for as it loads. So the modules are named in two
+# lists, with the loader between them.
+#
+# The dependencies were found by loading them one at a time and reading what
+# the kernel said was missing. modprobe cannot be used for this: modules.dep
+# lists only /vendor_dlkm, and half of these are in /vendor.
+[wlan]
+# Modules by name, as modules.dep lists them: the loader finds each one's
+# dependencies itself and loads them first, so this is only what must be in
+# before the loader runs and what must wait until after it.
+modules = ["rfkill", "connadp", "rps_perf", "ccci_util_lib", "ccci_auxadc", "ccmni", "ccci_md_all", "conninfra", "cfg80211"]
+# Downloads the chip's firmware through /dev/conninfra_dev and says which
+# chip answered: persist.vendor.connsys.chipid becomes 0x6878 here.
+loader = "/vendor/bin/conninfra_loader"
+# bt_drv_6878 comes before the wireless driver on purpose. This chip
+# calibrates both radios in one flow, and that flow starts only once BOTH
+# drivers have registered their callbacks with conninfra. With the wireless
+# driver alone the flow never starts, and the wireless driver waits for it,
+# gives up after ten seconds with "Timeout, pre_cal_flow: 0, locked: 0", and
+# leaves the chip off. Loading Bluetooth too is what lets either come up; it
+# is loaded even though the recovery does not use Bluetooth for anything.
+# bluetooth.ko, which bt_drv_6878 needs, comes in as its dependency.
+modules_after_loader = ["connfem", "mddp", "wmt_chrdev_wifi_connac2", "bt_drv_6878", "wlan_drv_gen4m_6878"]
+# Turns the chip on once the driver is in: the file is the driver's own
+# switch, and wlan0 is made in answer to it.
+writes = [{ path = "/dev/wmtWifi", value = "1" }]
+# The chip's calibration, which the driver will not power the chip on
+# without: it hands it over through /dev/wmtWifi before the switch above is
+# written. The driver takes a whole number of 256-byte blocks, and this file
+# is 6146 bytes long, of which it reads 6144.
+nvram = { partition = "nvdata", path = "APCFG/APRDEB/WIFI", bytes = 6144 }
+interface = "wlan0"
+supplicant = "/vendor/bin/hw/wpa_supplicant"
+# libnl.so, which the phone's own supplicant links against and the recovery's
+# /system/lib64 does not carry, is copied into the ramdisk at build time.
+libraries = ["/system/lib64", "/vendor/lib64"]
+# The driver registers its platform callbacks -- power the chip on, take it
+# down again -- only once a buffer of NVRAM has been handed to it, so writing
+# 1 to /dev/wmtWifi before that answers "Invalid pointer". This is the
+# phone's own program that reads the calibration out of nvdata and pushes the
+# buffer in through the driver's ioctl; it does not end, and is left running.
+assistant = "/vendor/bin/wlan_assistant"
+service = "android.hardware.wifi.supplicant.ISupplicant/default"
+probe = "http://connect.rom.miui.com/generate_204"
+# The vibration motor is MediaTek's, switched on and off through the LED
+# class: /sys/class/leds/vibrator has a brightness and a top of 255, and no
+# duration file, so it is on for as long as it is left on. The phone has no
+# input device that takes force-feedback effects, which is what the other
+# kind of motor is played through, so this is the only way it can be driven.
+[haptics]
+led = "/sys/class/leds/vibrator"
+# Read only on the other kind of motor; this one has no resonance to make
+# samples at, and the file the driver would say it in is not there.
+resonance = "/sys/class/leds/vibrator/resonance"
+strength = { lightest = 0.45, strongest = 1.0, start = 0.85 }

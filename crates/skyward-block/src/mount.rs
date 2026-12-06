@@ -156,6 +156,95 @@ mod sys {
         CString::new(p.as_os_str().as_bytes()).with_context(|| format!("{} holds a NUL", p.display()))
     }
 
+    /// The options `flags` and the filesystem's own `own`, as [`mount`]
+    /// takes them.
+    fn with_flags(flags: u64, own: &[String]) -> Vec<String> {
+        let mut out: Vec<String> = Vec::new();
+        for (name, bit) in super::FLAGS {
+            if flags & bit != 0 {
+                out.push(name.to_string());
+            }
+        }
+        out.extend(own.iter().cloned());
+        out
+    }
+
+    /// Whether `word` is one this side knows the filesystem `filesystem`
+    /// takes when it is mounted, as opposed to one the phone's `fs_mgr`
+    /// reads for itself or one that shaped the filesystem when it was made.
+    ///
+    /// The words a phone's table carries are of three kinds: the kernel's
+    /// own flags, which [`super::split_options`] has already taken out; the
+    /// filesystem's, which it takes; and the words `fs_mgr` and the programs
+    /// that make a filesystem read, such as where its root is reserved or how
+    /// its files are encrypted. Handing the last kind to the kernel fails the
+    /// mount outright, and several of them fail it together, so they are left
+    /// out together rather than one at a time.
+    fn is_mount_word(filesystem: &str, word: &str) -> bool {
+        let name = word.split('=').next().unwrap_or(word);
+        let known: &[&str] = match filesystem {
+            "f2fs" => &[
+                "background_gc",
+                "discard",
+                "noflush_merge",
+                "fsync_mode",
+                "mode",
+                "active_logs",
+                "alloc_mode",
+                "checkpoint_merge",
+                "memory",
+                "lookup_mode",
+                "inline_xattr",
+                "inline_data",
+                "inline_dentry",
+                "user_xattr",
+                "acl",
+                "nobarrier",
+                "nogc_merge",
+                "flush_merge",
+                "extent_cache",
+                "atgc",
+                "gc_merge",
+                "age_extent_cache",
+                "compress_cache",
+                "compress_extension",
+                "fsync_mode",
+                "preflush",
+                "nodiscard",
+            ],
+            "ext4" => &[
+                "noload",
+                "data",
+                "journal_checksum",
+                "barrier",
+                "nobarrier",
+                "delalloc",
+                "nodelalloc",
+                "discard",
+                "nodiscard",
+                "errors",
+                "commit",
+                "noauto_da_alloc",
+                "auto_da_alloc",
+                "init_itable",
+                "noinit_itable",
+                "max_dir_size_kb",
+                "i_version",
+                "dax",
+                "inlinecrypt",
+                "quota",
+                "usrquota",
+                "grpquota",
+                "prjquota",
+                "jqfmt",
+                "usrjquota",
+                "grpjquota",
+            ],
+            _ => &[],
+        };
+        known.contains(&name)
+    }
+
     fn os_error() -> std::io::Error {
         std::io::Error::last_os_error()
     }
@@ -194,6 +283,51 @@ mod sys {
                 .with_context(|| format!("mount {} on {} as {filesystem} with {}", device.display(), target.display(), options.join(",")));
         }
         Ok(())
+    }
+
+    /// Mount `device` as [`mount`] does, but where the phone's table gives a
+    /// word the filesystem does not take, mount it without that word rather
+    /// than not at all, and give the words left out.
+    ///
+    /// A phone's table is read by the phone's own `fs_mgr`, which keeps some
+    /// of its words for itself, passes the rest to the filesystem, and turns
+    /// the words that shape a filesystem when it is made into an order for
+    /// `mkfs`. A recovery hands every word to the kernel, and one the
+    /// filesystem does not take fails the whole mount with `EINVAL`; several
+    /// of them together fail it too, and which of them a kernel of a
+    /// particular version takes differs by version.
+    ///
+    /// A word this side knows a filesystem's own is kept; every other word
+    /// of the phone's is offered first and left out where the mount does not
+    /// go through, since a word of the table that shaped the filesystem at
+    /// its making is no word to mount it with.
+    pub fn mount_without_refused(device: &Path, target: &Path, filesystem: &str, options: &[String]) -> Result<Vec<String>> {
+        if mount(device, target, filesystem, options).is_ok() {
+            return Ok(Vec::new());
+        }
+        let (flags, own) = super::split_options(options);
+        let own: Vec<String> = own.split(',').filter(|w| !w.is_empty()).map(str::to_string).collect();
+        let mut kept: Vec<String> = Vec::new();
+        let mut dropped: Vec<String> = Vec::new();
+        for word in own {
+            if is_mount_word(filesystem, &word) {
+                kept.push(word);
+            } else {
+                dropped.push(word);
+            }
+        }
+        if mount(device, target, filesystem, &with_flags(flags, &kept)).is_ok() {
+            return Ok(dropped);
+        }
+        // Still nothing: every word of the filesystem's own goes, and the
+        // mount is made on the flags alone.
+        while let Some(word) = kept.pop() {
+            dropped.push(word);
+            if mount(device, target, filesystem, &with_flags(flags, &kept)).is_ok() {
+                return Ok(dropped);
+            }
+        }
+        Err(anyhow::anyhow!("{} does not mount as {filesystem} with or without {}", device.display(), dropped.join(", ")))
     }
 
     /// Show the folder `from` at `to` as well: one tree, reached from both.
@@ -621,8 +755,8 @@ mod sys {
 }
 
 pub use sys::{
-    bind, holders, holding, is_mount_point, mount, mount_ids, mount_ro, mount_ro_over, points_of, release, remount_writable, restore,
-    umount, umount_detach, umount_detach_over, umount_over, visible,
+    bind, holders, holding, is_mount_point, mount, mount_ro, mount_ro_over, mount_without_refused, mount_ids, points_of, release,
+    remount_writable, restore, umount, umount_detach, umount_detach_over, umount_over, visible,
 };
 
 #[cfg(test)]

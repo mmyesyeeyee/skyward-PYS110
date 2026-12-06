@@ -92,16 +92,23 @@ struct Backlight {
 
 impl Backlight {
     fn open() -> Result<Self> {
-        let mut dirs: Vec<PathBuf> = fs::read_dir("/sys/class/backlight")
-            .context("read /sys/class/backlight")?
-            .map(|e| e.map(|e| e.path()))
-            .collect::<std::io::Result<_>>()?;
-        dirs.sort();
-        // Qualcomm panels expose panel0-backlight; take it when present.
+        let listing = |path: &str| -> Vec<PathBuf> {
+            let mut dirs: Vec<PathBuf> = fs::read_dir(path)
+                .map(|d| d.filter_map(|e| e.ok()).map(|e| e.path()).collect())
+                .unwrap_or_default();
+            dirs.sort();
+            dirs
+        };
+        let dirs = listing("/sys/class/backlight");
+        let leds = listing("/sys/class/leds");
+        // Qualcomm panels expose panel0-backlight in the backlight class; a
+        // phone whose display driver lights the panel through the LED class,
+        // as MediaTek's does, has lcd-backlight there instead.
         let dir = dirs
             .iter()
             .find(|d| d.file_name().is_some_and(|n| n == "panel0-backlight"))
             .or(dirs.first())
+            .or_else(|| leds.iter().find(|d| d.file_name().is_some_and(|n| n == "lcd-backlight")))
             .ok_or_else(|| anyhow!("no backlight device"))?
             .clone();
         let read = |name: &str| -> Result<u32> {
@@ -118,14 +125,57 @@ impl Backlight {
 
     /// Light the panel at `level` of its normal maximum, or turn it off
     /// with `None`. The file is written only when the raw level changes.
+    ///
+    /// A write the kernel turns away is told in the kernel log and passed
+    /// over: a panel that will not light is a page that cannot be seen, not
+    /// a reason for the recovery to stop, and a page worked by the keys and
+    /// adb still does what it was started for.
     fn show(&mut self, level: Option<f32>) -> Result<()> {
         let raw = level.map_or(0, |v| ((v.clamp(0.0, 1.0) * self.top as f32).round() as u32).max(1));
         if raw != self.level {
-            fs::write(&self.path, raw.to_string()).with_context(|| format!("write {}", self.path.display()))?;
-            eprintln!("backlight {raw}");
-            self.level = raw;
+            self.light(raw);
         }
         Ok(())
+    }
+
+    /// Light the panel at `level` of its normal maximum whatever the file
+    /// says it is already at, for the first light of a start.
+    ///
+    /// The level the file holds is what the start before left it at, and a
+    /// recovery that starts again finds the number it wrote there still
+    /// there while the panel itself came up dark: the display was turned off
+    /// as the phone went down, and the backlight's last value says nothing
+    /// about whether the panel is lit now.
+    ///
+    /// Writing that same number again does not light it, either: the driver
+    /// keeps the level it was last given and does nothing for a write that
+    /// agrees with it, so the panel stays as dark as it came up. The light
+    /// is therefore set one step lower first and then at the level meant,
+    /// which is a change the driver acts on whatever it believed before, and
+    /// too small a step to be seen.
+    fn light_first(&mut self, level: f32) -> Result<()> {
+        let raw = ((level.clamp(0.0, 1.0) * self.top as f32).round() as u32).max(1);
+        if self.level == raw {
+            let step = (raw / 32).max(1);
+            self.light(raw - step);
+        }
+        self.light(raw);
+        let _ = skyward_sys::kmsg(&format!("the panel is lit at {raw} of {}", self.top));
+        Ok(())
+    }
+
+    fn light(&mut self, raw: u32) {
+        match fs::write(&self.path, raw.to_string()) {
+            Ok(()) => {
+                eprintln!("backlight {raw}");
+                self.level = raw;
+            }
+            Err(e) => {
+                let _ = skyward_sys::kmsg(&format!("the backlight did not take {raw}: {e}"));
+                // The level is kept as it was, so the next turn asks again
+                // rather than believing the panel is lit.
+            }
+        }
     }
 }
 
@@ -150,6 +200,12 @@ const NORMAL_MAX: [(&str, &str); 3] = [
 /// display driver booted with gives that maximum in the device tree.
 fn normal_max(max: u32) -> Result<u32> {
     let param = "/sys/module/msm_drm/parameters/dsi_display0";
+    // The display drivers of other SoCs, as MediaTek's, keep no such node and
+    // give no range past the normal maximum: the backlight's own maximum is
+    // it, so the panel runs to the top of its range.
+    if !Path::new(param).exists() {
+        return Ok(max);
+    }
     let boot = fs::read_to_string(param).with_context(|| format!("read {param}"))?;
     // The panel's node, then its configuration after a colon, as in
     // "qcom,mdss_dsi_m1_42_02_0a_dsc_cmd:"; the driver takes no name
@@ -1277,7 +1333,18 @@ impl<'a> Pages<'a> {
         let started = Instant::now();
         let control = Control::open()?;
         let haptics = cfg.haptics.as_ref().map(Haptics::open).transpose()?;
-        let backlight = Backlight::open()?;
+        let mut backlight = Backlight::open()?;
+        // The panel is lit before anything else is drawn: the pages take a
+        // moment to lay out, and a recovery whose screen stays dark until
+        // the first frame looks like one that did not start. The level is
+        // the phone's own where it names one, else the slider's start, and
+        // the first frame then sets it as the page means it to be.
+        //
+        // It is written whether the file already says so or not: the number
+        // there is what the start before left it at, and the panel itself
+        // came up dark, so the same number written again is what lights it.
+        let first_light = cfg.display.brightness.filter(|b| (0.0..=1.0).contains(b)).unwrap_or(0.7);
+        backlight.light_first(first_light)?;
         let first = match &request.work {
             Work::Fastboot => Screen::Fastboot,
             Work::PromptWipeData => Screen::CantStart,
@@ -1305,6 +1372,39 @@ impl<'a> Pages<'a> {
         let locale = request.locale.as_deref().or(info.locale.as_deref());
         let named = locale.map(Lang::for_locale).transpose()?;
         app.take_settings(kept.settings(), named);
+        // File transfer, where the phone's own table says how it starts and
+        // no setting has been made for it yet: a port that carries adb alone
+        // comes up faster than one that carries storage too, and the storage
+        // is offered from the settings page when it is wanted.
+        if kept.settings().is_none()
+            && let Some(on) = cfg.display.file_transfer
+        {
+            app.state.file_transfer = on;
+        }
+        // The strength the motor starts at, on a phone whose motor is faint
+        // at the slider's own start, which is one step of the keys from its
+        // left end. A strength chosen on the phone stands over it.
+        if kept.settings().is_none()
+            && let Some(start) = cfg.haptics.as_ref().and_then(|h| h.strength.start)
+            && (0.0..=1.0).contains(&start)
+        {
+            app.state.vibration = start;
+        }
+        // A phone whose panel is too dim at the page's own start says where
+        // the slider should start instead. The slider's own start is one
+        // step of the keys from its left end, which on a panel driven
+        // through the LED class, as MediaTek's is, lights almost nothing:
+        // the page comes up looking unlit, and only a key or a touch shows
+        // it was there. So the phone's own brightness is what the page
+        // starts at, and a slider the owner has moved past it keeps what
+        // they chose; one they have not, or have left below it, starts here
+        // again on the next start.
+        if let Some(brightness) = cfg.display.brightness
+            && (0.0..=1.0).contains(&brightness)
+            && app.state.brightness < brightness
+        {
+            app.state.brightness = brightness;
+        }
         let keeper = Keeper::new(&kept);
         skyward_sys::kmsg(&format!(
             "the pages speak {:?}, {}, and the locale named is {}",
@@ -1335,7 +1435,14 @@ impl<'a> Pages<'a> {
         let fastboot = first == Screen::Fastboot;
         let port_at = Instant::now();
         let mut transfer: Option<Transfer> = None;
-        if app.state.file_transfer {
+        // Fastbootd takes the port whole: no MTP function may be bound when
+        // it binds its own, or init's symlink of its function finds the
+        // place taken and its write of the UDC finds it busy, and the port
+        // never comes up. So the port is left to nothing first, and file
+        // transfer starts only where fastboot is not asked for.
+        if fastboot {
+            let _ = skyward_sys::usb::switch("none", USB_TIMEOUT);
+        } else if app.state.file_transfer {
             match Transfer::start(cfg, &info, app.state.zone()) {
                 Ok(t) => transfer = Some(t),
                 Err(e) => {
@@ -1721,8 +1828,10 @@ impl<'a> Pages<'a> {
         let panel = self.app.panel(now);
         let mut shown = false;
         if panel.is_some() {
-            // A display turned off comes on again with a frame drawn for it.
-            if self.app.take_dirty() || !self.surface.is_on() {
+            // A display turned off comes on again with a frame drawn for it,
+            // and so does one whose frame memory was blacked out for the
+            // screen going dark, where the panel itself was left powered.
+            if self.app.take_dirty() || !self.surface.is_on() || self.blanked {
                 let t0 = Instant::now();
                 self.app.compose(&mut self.screen, &self.fonts, &self.info, &self.shown_clock, now);
                 self.surface.present(&self.screen)?;
@@ -1862,7 +1971,7 @@ impl<'a> Pages<'a> {
             Some(sh) => !sh.waiting()?,
             None => false,
         };
-        Ok(self.surface.is_off()
+        Ok((self.surface.is_off() || (self.blanked && self.backlight.level == 0))
             && !busy
             && !self.fastboot
             && !self.sideloading
@@ -2516,6 +2625,21 @@ impl Pages<'_> {
                 power(target)?
             }
             Effect::Dismiss => self.done_with_request()?,
+            // The browser takes the screen and gives it back when it is
+            // left: its own loop reads the touch screen and paints the
+            // frames the engine sends, so nothing else runs until it ends.
+            Effect::Browser => {
+                let result = crate::browser::run(&mut self.surface, &mut self.inputs, &self.fonts, &self.servers);
+                self.app.refresh();
+                if let Err(e) = result {
+                    // Kept where adb can read it: the page shows one line, and
+                    // dmesg is noisy enough to lose it.
+                    let _ = std::fs::create_dir_all("/data/local/tmp/skyward-browser");
+                    let _ = std::fs::write("/data/local/tmp/skyward-browser/last-error.txt", format!("{e:#}\n"));
+                    skyward_sys::kmsg(&format!("browser: {e:#}"))?;
+                    self.app.report(&format!("浏览器：{e:#}"), monotonic_ms());
+                }
+            }
             Effect::FactoryReset => self.reset_asked(now)?,
             Effect::Wipe(chosen) => self.wipe(chosen, now)?,
             Effect::Install => self.installer.as_ref().context("no installer holds an update")?.install(),

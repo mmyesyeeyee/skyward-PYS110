@@ -273,12 +273,17 @@ mod sys {
     /// them, leaving out those `skip` names. Where one does not load, the
     /// rest still do, and the error names those not loaded.
     fn modules(skip: &[String]) -> Result<()> {
-        let cmdline = fs::read_to_string("/proc/cmdline").context("read /proc/cmdline")?;
-        let bootconfig = match fs::read_to_string("/proc/bootconfig") {
-            Ok(text) => text,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(e) => return Err(e).context("read /proc/bootconfig"),
+        // MediaTek's command line holds bytes that are not UTF-8; what is
+        // searched for a setting is text, so the rest is replaced.
+        let read_text = |path: &str| -> Result<String> {
+            match fs::read(path) {
+                Ok(bytes) => Ok(String::from_utf8_lossy(&bytes).into_owned()),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(String::new()),
+                Err(e) => Err(e).with_context(|| format!("read {path}")),
+            }
         };
+        let cmdline = read_text("/proc/cmdline")?;
+        let bootconfig = read_text("/proc/bootconfig")?;
         let loaded = skyward_modules::modprobe::first_stage(&cmdline, &bootconfig, skip).context("load the drivers")?;
         log(&format!("{} modules loaded from {}", loaded.count, loaded.dir.display()));
         let Some((_, first)) = loaded.failed.first() else {

@@ -1,5 +1,5 @@
 use crate::token::Token;
-use anyhow::{Context, Result};
+use anyhow::{bail, Context, Result};
 use skyward_binder::driver::{Binder, Handle};
 use skyward_binder::parcel::Parcel;
 use skyward_binder::{service, status};
@@ -14,6 +14,9 @@ const OPERATION: &str = "android.hardware.security.keymint.IKeyMintOperation";
 const GET_HARDWARE_INFO: u32 = 1;
 const UPGRADE_KEY: u32 = 6;
 const CONVERT_STORAGE_KEY: u32 = 13;
+/// The number the same call has in a build of the interface that has one
+/// method fewer ahead of it, which is the build Android's own source keeps.
+const CONVERT_STORAGE_KEY_OLD: u32 = 12;
 const GET_KEY_CHARACTERISTICS: u32 = 14;
 const BEGIN: u32 = 10;
 
@@ -167,12 +170,40 @@ impl<'a> KeyMint<'a> {
     }
 
     fn convert(&self, key: &[u8]) -> Result<Vec<u8>> {
-        let mut call = Parcel::call(DEVICE);
-        call.blob(key);
-        let reply = self.device.transact(CONVERT_STORAGE_KEY, &call).context("make a storage key for this start")?;
-        let mut read = reply.read();
-        status::ok(&mut read).context("make a storage key for this start")?;
-        read.blob().context("read the storage key")
+        // The call that turns a storage key into its form for this start is
+        // numbered by the build of the interface the phone's key service
+        // keeps, and the numbering has moved as methods were added ahead of
+        // it. A call made at the wrong number reaches a method that reads
+        // the bytes as its own arguments and turns them away as a key it
+        // cannot read, so each number the call has had is tried, and the
+        // one that answers is kept.
+        let mut said = Vec::new();
+        for code in [CONVERT_STORAGE_KEY, CONVERT_STORAGE_KEY_OLD] {
+            let mut call = Parcel::call(DEVICE);
+            call.blob(key);
+            let reply = match self.device.transact(code, &call) {
+                Ok(reply) => reply,
+                Err(e) => {
+                    said.push(format!("{code}: {e:#}"));
+                    continue;
+                }
+            };
+            let mut read = reply.read();
+            match status::ok(&mut read) {
+                Ok(()) => match read.blob() {
+                    Ok(key) => {
+                        eprintln!(
+                            "the storage key is made by the call numbered {code} (the other numbering said: {})",
+                            if said.is_empty() { "nothing".to_string() } else { said.join("; ") }
+                        );
+                        return Ok(key);
+                    }
+                    Err(e) => said.push(format!("{code}: {e:#}")),
+                },
+                Err(e) => said.push(format!("{code}: {e:#}")),
+            }
+        }
+        bail!("no numbering of the call that makes a storage key answered: {}", said.join("; "))
     }
 
     /// What the key service says a key may be used for: each entry is a tag

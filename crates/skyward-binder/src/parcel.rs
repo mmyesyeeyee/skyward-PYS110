@@ -3,7 +3,37 @@ use anyhow::{bail, Context, Result};
 /// The mark libbinder writes into every call header. Both ends have to agree
 /// on it: it tells apart the copies of libbinder a phone carries, and the one
 /// the recovery's own programs are built from is the recovery copy.
-const HEADER: i32 = i32::from_be_bytes(*b"RECO");
+pub const HEADER: i32 = i32::from_be_bytes(*b"RECO");
+
+/// The mark a copy of libbinder built for the system writes, which is the
+/// one the programs of a stock recovery ramdisk expect: a recovery ramdisk a
+/// phone maker ships is built as part of the system, not as part of
+/// Android's own recovery, so the servicemanager in it turns away every call
+/// that opens with the recovery mark. Which one the far side wants cannot be
+/// read off the phone, so it is found by trying.
+pub const HEADER_SYSTEM: i32 = i32::from_be_bytes(*b"SYST");
+
+/// The mark the calls this program sends open with, once it has been found;
+/// the recovery's own until then.
+static MARK: std::sync::OnceLock<i32> = std::sync::OnceLock::new();
+
+/// The mark the calls open with now.
+pub fn mark() -> i32 {
+    *MARK.get().unwrap_or(&HEADER)
+}
+
+/// Send the calls that follow with `mark`, if no mark has been settled on
+/// yet. A mark already settled on stands: the calls already made were made
+/// with it.
+pub fn settle_mark(mark: i32) {
+    let _ = MARK.set(mark);
+}
+
+/// Whether the calls open with the recovery's own mark, rather than the
+/// system's.
+pub fn recovery_mark() -> bool {
+    mark() == HEADER
+}
 
 /// Strict mode gathers violations rather than acting on them; a caller with
 /// no policy of its own still sets that bit.
@@ -73,10 +103,16 @@ impl Parcel {
     /// A call to `interface`, opened with the header libbinder reads before
     /// it looks at anything the method itself takes.
     pub fn call(interface: &str) -> Parcel {
+        Parcel::call_with(mark(), interface)
+    }
+
+    /// A call to `interface` opened with `mark`, whether the recovery's own
+    /// or the system's.
+    pub fn call_with(mark: i32, interface: &str) -> Parcel {
         let mut p = Parcel::default();
         p.i32(STRICT_MODE_PENALTY_GATHER);
         p.i32(UNSET_WORK_SOURCE);
-        p.i32(HEADER);
+        p.i32(mark);
         p.string(interface);
         p
     }

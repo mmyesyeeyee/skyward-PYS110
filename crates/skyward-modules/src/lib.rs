@@ -14,7 +14,17 @@ pub fn source_dir(source: &str) -> Result<PathBuf> {
         "vendor_boot" => "/lib/modules",
         "vendor_dlkm" => "/vendor_dlkm/lib/modules",
         "vendor" => "/vendor/lib/modules",
-        "system_dlkm" => "/system_dlkm/flatten/lib/modules",
+        // The modules of the generic kernel image. On a phone whose system
+        // partition is the installed one this is a folder below it; the
+        // recovery mounts that partition at /system_dlkm and the modules lie
+        // at its top, not under a folder of their own.
+        "system_dlkm" => {
+            if Path::new("/system_dlkm/lib/modules").is_dir() {
+                "/system_dlkm/lib/modules"
+            } else {
+                "/system_dlkm/flatten/lib/modules"
+            }
+        }
         _ => bail!("unknown module source {source:?}"),
     }))
 }

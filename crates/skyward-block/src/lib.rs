@@ -21,9 +21,12 @@ pub const BY_NAME: &str = "/dev/block/by-name";
 /// matching `ro.boot.*` properties; these files come from the kernel.
 pub fn boot_param(key: &str) -> Result<Option<String>> {
     for src in ["/proc/bootconfig", "/proc/cmdline"] {
-        match fs::read_to_string(src) {
-            Ok(s) => {
-                if let Some(v) = find_kv(&s, key) {
+        match fs::read(src) {
+            // A command line may hold bytes that are not UTF-8, as MediaTek's
+            // do; what is not the parameter asked for is only searched, never
+            // kept, so what cannot be read as text is replaced.
+            Ok(bytes) => {
+                if let Some(v) = find_kv(&String::from_utf8_lossy(&bytes), key) {
                     return Ok(Some(v));
                 }
             }

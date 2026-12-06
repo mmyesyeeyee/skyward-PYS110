@@ -116,6 +116,16 @@ impl StoredKey {
             Unwrap::Secret(secret) => decrypt_with_secret(&self.app_id(secret), nonce, body),
         }
     }
+
+    /// The key blob the phone's own key service wrapped, as it lies on disk,
+    /// for a key the storage hardware reads through that service rather than
+    /// as itself: the metadata key of a partition wrapped whole, which the
+    /// key service turns into a form the hardware takes for this start. A
+    /// key wrapped by a secret has none, and the secret's key is all there
+    /// is.
+    pub fn key_blob(&self) -> Option<&[u8]> {
+        self.key_blob.as_deref()
+    }
 }
 
 /// Undo the software wrapping, whose key is `pre_key` hashed for that

@@ -106,6 +106,22 @@ pub struct Stock {
 pub struct Wlan {
     /// The driver's kernel modules; what they depend on loads first.
     pub modules: Vec<String>,
+    /// A program to run once the modules above are in and before the last of
+    /// them is loaded, on phones whose chip needs its firmware downloaded
+    /// through a device of its own.
+    ///
+    /// MediaTek's connectivity chip is like that: `conninfra.ko` brings the
+    /// bus up and makes `/dev/conninfra_dev`, and `conninfra_loader` then
+    /// downloads the firmware through it and says which chip answered. The
+    /// wireless driver asks for that answer as it loads, and fails to load
+    /// without it. So `modules` names the ones that must be in before the
+    /// loader runs, and the ones after it in `modules_after_loader`.
+    #[serde(default)]
+    pub loader: Option<String>,
+    /// The modules loaded after `loader` has run, the wireless driver among
+    /// them.
+    #[serde(default)]
+    pub modules_after_loader: Vec<String>,
     /// What is written once they are in, each value to its file, such as
     /// what tells a platform driver it may start the chip.
     #[serde(default)]
@@ -129,6 +145,38 @@ pub struct Wlan {
     /// The page the stock system asks over plain HTTP to tell whether a
     /// network reaches the internet, which answers 204 with nothing.
     pub probe: String,
+    /// The phone's own program that hands the wireless driver its NVRAM
+    /// once the driver is in, on phones whose chip takes its calibration
+    /// that way rather than as a module parameter.
+    ///
+    /// MediaTek's is like that: the driver's platform callbacks -- the one
+    /// that powers the chip on and the one that takes it down again -- are
+    /// registered only after a buffer of NVRAM has been handed over, so
+    /// writing 1 to the driver's switch before that fails with "Invalid
+    /// pointer". `wlan_assistant` reads nvdata and pushes the buffer in
+    /// through the driver's ioctl. A recovery runs it as root, which is the
+    /// account that may open the driver's device there.
+    ///
+    /// The recovery hands the buffer over itself where `nvram` is given, and
+    /// the program is then only what follows changes to the file.
+    #[serde(default)]
+    pub assistant: Option<String>,
+    /// The file holding the chip's calibration, which the driver takes
+    /// before it will power the chip on at all.
+    #[serde(default)]
+    pub nvram: Option<Nvram>,
+}
+
+/// A file of the chip's calibration, and how much of it the driver takes.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Nvram {
+    /// The partition it is on, which is mounted before the WLAN comes up.
+    pub partition: String,
+    /// Where it is on that partition.
+    pub path: String,
+    /// How many bytes of it the driver takes. MediaTek's reads a whole
+    /// number of 256-byte blocks, and the file is a little longer than it.
+    pub bytes: usize,
 }
 
 /// A value written to a file, such as a switch in sysfs.
@@ -228,6 +276,17 @@ pub struct Haptics {
     /// magnitude between none and the full one it is given.
     #[serde(default)]
     pub scale_samples: bool,
+    /// The motor where it is a plain LED, as MediaTek's is: the folder
+    /// holding its `brightness` file, with no force-feedback device behind
+    /// it. Such a motor is not played by samples but switched on for a
+    /// length of time, so a click is the motor on at a strength and off
+    /// again after it.
+    ///
+    /// A phone whose motor is this one has no input device that takes
+    /// force-feedback effects at all, so the force-feedback path cannot
+    /// drive it and this is the only one it has.
+    #[serde(default)]
+    pub led: Option<String>,
 }
 
 /// How strongly the click plays, each as a share of the most its waveform
@@ -237,6 +296,17 @@ pub struct Haptics {
 pub struct Strength {
     pub lightest: f32,
     pub strongest: f32,
+    /// Where the strength slider starts, from 0 at its left end to 1, on a
+    /// phone whose motor is faint at the slider's own start. A strength
+    /// chosen on the phone stands over this.
+    ///
+    /// The slider's own start is one step of the keys from its left end, and
+    /// on a motor switched on through the LED class that is a click too
+    /// short and too light to feel: the motor takes a moment to come up to
+    /// speed, and a share of a third of its range does not move it enough to
+    /// notice. Such a phone names the share the slider starts at here.
+    #[serde(default)]
+    pub start: Option<f32>,
 }
 
 /// What the recovery's own logd, which keeps what programs log for
@@ -301,6 +371,22 @@ pub struct Display {
     /// sliding over another rounds its leading corners to it.
     #[serde(default)]
     pub corner_radius: u32,
+    /// Where the brightness slider starts, from 0 at its left end to 1, on a
+    /// phone whose panel is too dim to read at the page's own start. A
+    /// brightness chosen on the phone stays as it was chosen.
+    #[serde(default)]
+    pub brightness: Option<f32>,
+    /// Whether a computer is offered internal storage from the first moment,
+    /// where the phone's own setting for it has not been made yet.
+    ///
+    /// A recovery that offers storage at every start keeps its file transfer
+    /// thread busy with a computer that may never ask for it, and a port that
+    /// carries both adb and storage comes up slower than one that carries
+    /// adb alone. Where this is false the port comes up with adb alone, and
+    /// storage is offered from the settings page when it is wanted. A
+    /// setting made on the phone stands over this.
+    #[serde(default)]
+    pub file_transfer: Option<bool>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -554,10 +640,14 @@ impl DeviceConfig {
         if let Some(haptics) = &cfg.haptics {
             let file = &haptics.resonance;
             ensure!(Path::new(file).is_absolute(), "[haptics] resonance: {file} is not an absolute path");
-            let Strength { lightest, strongest } = haptics.strength;
+            let Strength { lightest, strongest, start } = haptics.strength;
             ensure!(
                 0.0 < lightest && lightest < strongest && strongest <= 1.0,
                 "[haptics] strength: {lightest} and {strongest} are not shares rising from above 0 to at most 1"
+            );
+            ensure!(
+                start.is_none_or(|at| (0.0..=1.0).contains(&at)),
+                "[haptics] strength: the start {start:?} is not a share between 0 and 1"
             );
         }
         if let Some(logd) = &cfg.logd {
@@ -655,7 +745,7 @@ mod tests {
         let cfg = DeviceConfig::parse(include_str!("../../../devices/ishtar.toml")).unwrap();
         let haptics = cfg.haptics.expect("the 13 Ultra has a motor");
         assert_eq!((haptics.click, haptics.resonance.as_str()), (Some(0), "/sys/class/qcom-haptics/lra_frequency_hz"));
-        assert_eq!(haptics.strength, Strength { lightest: 0.5, strongest: 1.0 });
+        assert_eq!(haptics.strength, Strength { lightest: 0.5, strongest: 1.0, start: None });
         assert!(!haptics.scale_samples, "its strength is the magnitude its driver is given");
     }
 
@@ -664,7 +754,7 @@ mod tests {
         let cfg = DeviceConfig::parse(include_str!("../../../devices/socrates.toml")).unwrap();
         let haptics = cfg.haptics.expect("the K60 Pro has a motor");
         assert_eq!((haptics.click, haptics.resonance.as_str()), (None, "/sys/class/qcom-haptics/lra_frequency_hz"));
-        assert_eq!(haptics.strength, Strength { lightest: 0.15, strongest: 1.0 });
+        assert_eq!(haptics.strength, Strength { lightest: 0.15, strongest: 1.0, start: None });
         assert!(haptics.scale_samples, "its driver plays samples at two strengths alone");
     }
 
@@ -731,7 +821,7 @@ mod tests {
         assert_eq!(post_boot.libraries, ["/system/lib64", "/vendor/lib64"], "it loads the recovery's own libraries first");
         let haptics = cfg.haptics.expect("the 17 Ultra has a motor");
         assert_eq!((haptics.click, haptics.resonance.as_str()), (None, "/sys/class/qcom-haptics/lra_frequency_hz"), "its click is made");
-        assert_eq!(haptics.strength, Strength { lightest: 0.25, strongest: 0.75 }, "past three quarters the motor rattles");
+        assert_eq!(haptics.strength, Strength { lightest: 0.25, strongest: 0.75, start: None }, "past three quarters the motor rattles");
         assert_eq!(cfg.backup.efs, ["modemst1", "modemst2", "fsg", "fsc", "persist"]);
         assert!(cfg.backup.data_skipped.contains(&"vendor/goodix".to_string()));
         assert!(cfg.wipe.logs.contains(&"/data/vendor/bsplog".to_string()));

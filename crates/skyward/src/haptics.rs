@@ -23,6 +23,12 @@ const TICKS_STRENGTH: f32 = 0.415;
 /// before taking them away brakes it.
 const TICKS_REST: Duration = Duration::from_millis(40);
 
+/// How long a click lasts on a motor that is switched on rather than played:
+/// long enough to feel, short enough not to be a buzz.
+const LED_CLICK: Duration = Duration::from_millis(60);
+/// How long the ticks of the screen going off last on such a motor.
+const LED_TICKS: Duration = Duration::from_millis(40);
+
 /// The vibration motor, played through the kernel's force-feedback
 /// events. The driver fills its queue with a made click's samples as the
 /// click is loaded, refilling it for no second play, and keeps the click
@@ -30,7 +36,8 @@ const TICKS_REST: Duration = Duration::from_millis(40);
 /// the click is taken away. So each click is loaded as it is played, at the
 /// strength the slider gives, and taken away once it has played out.
 pub struct Haptics {
-    dev: File,
+    /// The motor, as one of the two kinds the kernels here offer.
+    motor: Motor,
     click: Click,
     ticks: Click,
     strength: Strength,
@@ -40,6 +47,16 @@ pub struct Haptics {
     /// away; a click taken away early by the next is not taken away again.
     playing: Arc<Mutex<Option<(i16, u64)>>>,
     clicks: u64,
+}
+
+/// Where the motor is.
+enum Motor {
+    /// An input device that takes force-feedback effects, which plays a
+    /// waveform the kernel keeps.
+    Feedback(File),
+    /// A plain LED, switched on for a length of time and off again: the
+    /// motor MediaTek's SoCs have, with no input device behind it.
+    Led { brightness: PathBuf, top: u32 },
 }
 
 /// What a click is.
@@ -57,6 +74,32 @@ impl Haptics {
     /// fills the driver's queue with what it plays, so the click is loaded
     /// only as it is played.
     pub fn open(cfg: &skyward_config::Haptics) -> Result<Haptics> {
+        // A motor the phone's table names as an LED is switched on and off
+        // rather than played: it has no force-feedback device behind it, and
+        // a phone with one answers no device to the search below.
+        if let Some(folder) = &cfg.led {
+            let folder = PathBuf::from(folder);
+            let brightness = folder.join("brightness");
+            let top = fs::read_to_string(folder.join("max_brightness"))
+                .with_context(|| format!("read {}", folder.join("max_brightness").display()))?
+                .trim()
+                .parse::<u32>()
+                .with_context(|| format!("parse the top of {}", brightness.display()))?;
+            ensure!(top > 0, "{} says the motor has no range", folder.display());
+            let motor = Motor::Led { brightness: brightness.clone(), top };
+            // A click is the motor on at a strength for a moment; a phone
+            // that switches it on has no samples to make.
+            eprintln!("haptics {}: a motor switched on and off, up to {top}", folder.display());
+            return Ok(Haptics {
+                motor,
+                click: Click::Samples { data: Vec::new(), rate: RATE },
+                ticks: Click::Samples { data: Vec::new(), rate: TICKS_RATE },
+                strength: cfg.strength,
+                scale_samples: cfg.scale_samples,
+                playing: Arc::new(Mutex::new(None)),
+                clicks: 0,
+            });
+        }
         let (path, dev) = motor()?;
         let hz = resonance(&cfg.resonance)?;
         let click = match cfg.click {
@@ -70,7 +113,15 @@ impl Haptics {
             }
         };
         let ticks = Click::Samples { data: ticks(hz), rate: TICKS_RATE };
-        Ok(Haptics { dev, click, ticks, strength: cfg.strength, scale_samples: cfg.scale_samples, playing: Arc::new(Mutex::new(None)), clicks: 0 })
+        Ok(Haptics {
+            motor: Motor::Feedback(dev),
+            click,
+            ticks,
+            strength: cfg.strength,
+            scale_samples: cfg.scale_samples,
+            playing: Arc::new(Mutex::new(None)),
+            clicks: 0,
+        })
     }
 
     /// One short click at the strength the slider's `position` gives, after
@@ -88,18 +139,39 @@ impl Haptics {
     /// Play the ticks, or else the click, at `share` of its full strength,
     /// after taking away what still plays.
     fn start(&mut self, ticks: bool, share: f32) -> Result<Duration> {
+        // A motor that is switched on is on for a length of time, set at a
+        // strength and put out again once that time is up. There is no slot
+        // to keep and nothing to take away.
+        if let Motor::Led { brightness, top } = &self.motor {
+            let top = *top;
+            let brightness = brightness.clone();
+            let length = if ticks { LED_TICKS } else { LED_CLICK };
+            let level = ((share.clamp(0.0, 1.0) * top as f32).round() as u32).clamp(1, top);
+            fs::write(&brightness, level.to_string()).with_context(|| format!("switch the motor on at {level}"))?;
+            // Put out on a thread of its own, so the page is not held for
+            // the length of a click.
+            let until = Instant::now() + length;
+            std::thread::spawn(move || {
+                std::thread::sleep(until.saturating_duration_since(Instant::now()));
+                let _ = fs::write(&brightness, "0");
+            });
+            return Ok(length);
+        }
         let mut playing = self.playing.lock().expect("no thread panics while it holds the click playing");
+        let Motor::Feedback(dev) = &mut self.motor else {
+            unreachable!("a motor that is switched on has already returned above");
+        };
         if let Some((slot, _)) = playing.take() {
-            erase(&self.dev, slot).context("take away the click still playing")?;
+            erase(dev, slot).context("take away the click still playing")?;
         }
         let effect = if ticks { &self.ticks } else { &self.click };
-        let loaded = upload(&self.dev, effect, share, self.scale_samples).context("load the click")?;
-        play(&mut self.dev, loaded.slot).context("play the click")?;
+        let loaded = upload(dev, effect, share, self.scale_samples).context("load the click")?;
+        play(dev, loaded.slot).context("play the click")?;
         self.clicks += 1;
         let this = (loaded.slot, self.clicks);
         *playing = Some(this);
         drop(playing);
-        let dev = self.dev.try_clone().context("share the motor")?;
+        let dev = dev.try_clone().context("share the motor")?;
         let length = loaded.length + if ticks { TICKS_REST } else { Duration::ZERO };
         // Timed from now: a thread may wait a while before it first runs.
         let until = Instant::now() + length;

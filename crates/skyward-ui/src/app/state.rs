@@ -210,7 +210,12 @@ impl Default for State {
             now: 0,
             vibrate: true,
             vibration: SLIDER_START,
-            file_transfer: true,
+            // File transfer starts off: the port comes up with adb alone, so
+            // a phone that cannot be seen still answers, and the storage is
+            // offered from the settings page when it is wanted. A port that
+            // offers storage from the first moment keeps the recovery's own
+            // thread busy with a computer that may never ask for it.
+            file_transfer: false,
             reboot: 0,
             wipe: [false; WIPES.len()],
             cache_partition: false,

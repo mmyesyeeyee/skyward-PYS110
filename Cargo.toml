@@ -6,6 +6,7 @@ members = [
     "crates/skyward-binder",
     "crates/skyward-backup",
     "crates/skyward-block",
+    "crates/skyward-browser",
     "crates/skyward-vab",
     "crates/skyward-modules",
     "crates/skyward-omapi",

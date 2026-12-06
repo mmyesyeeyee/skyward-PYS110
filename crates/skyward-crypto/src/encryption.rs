@@ -30,14 +30,41 @@ pub struct Encryption {
 impl Encryption {
     /// Read what an entry of the phone's own table says, which is nothing
     /// where the entry does not have the partition encrypted whole.
+    ///
+    /// Two ways of saying it are read. The explicit one is
+    /// `metadata_encryption=<cipher>[:wrappedkey_v0]`. The other is a
+    /// `keydirectory=` with no `metadata_encryption=`: a phone whose
+    /// storage hardware does the files' own encryption keeps the key that
+    /// wraps the partition whole in that directory too, under the cipher
+    /// its `fileencryption=` names, and reads the partition through it. A
+    /// partition wrapped that way is nothing but noise read as itself, so a
+    /// table that names a key directory is read as one that wraps the
+    /// partition whole.
     pub fn of(entry: &Entry) -> Result<Option<Encryption>> {
-        let Some(said) = entry.extra("metadata_encryption") else { return Ok(None) };
-        let (name, rest) = said.split_once(':').unwrap_or((said, ""));
+        if let Some(said) = entry.extra("metadata_encryption") {
+            let (name, rest) = said.split_once(':').unwrap_or((said, ""));
+            let cipher = CIPHERS
+                .iter()
+                .find_map(|(theirs, kernels)| (*theirs == name).then_some(*kernels))
+                .with_context(|| format!("no cipher here is the {name} the phone names"))?;
+            return Ok(Some(Encryption { cipher: cipher.to_string(), wrapped: rest == "wrappedkey_v0" }));
+        }
+        let Some(_dir) = entry.extra("keydirectory") else { return Ok(None) };
+        // The cipher the files are encrypted with is the one the wrapper
+        // uses too: the table names it for both, as
+        // `fileencryption=aes-256-xts:aes-256-cts:v2`.
+        let Some(files) = entry.extra("fileencryption") else { return Ok(None) };
+        let name = files.split(':').next().unwrap_or(files);
         let cipher = CIPHERS
             .iter()
             .find_map(|(theirs, kernels)| (*theirs == name).then_some(*kernels))
             .with_context(|| format!("no cipher here is the {name} the phone names"))?;
-        Ok(Some(Encryption { cipher: cipher.to_string(), wrapped: rest == "wrappedkey_v0" }))
+        // The key is unwrapped here and handed to the kernel as it is: a
+        // phone whose storage hardware encrypts the files themselves wraps
+        // the key of the partition with the phone's key service and no
+        // further, and its device-mapper table carries no `wrappedkey_v0`.
+        // A table that does carry it says so in `metadata_encryption=` above.
+        Ok(Some(Encryption { cipher: cipher.to_string(), wrapped: false }))
     }
 }
 

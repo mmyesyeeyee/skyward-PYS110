@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 #[cfg(target_os = "android")]
 mod backup;
 #[cfg(target_os = "android")]
+mod browser;
+#[cfg(target_os = "android")]
 mod decrypt;
 #[cfg(target_os = "android")]
 mod filework;
@@ -547,7 +549,11 @@ fn bring_up(cfg: &DeviceConfig, slot: skyward_vab::Slot, found: Result<keys::Fou
     // The drivers ask for their firmware by name, and the kernel looks only
     // in folders of its own unless told to pass on what it does not find
     // there to ueventd, which looks in the recovery's firmware folders.
-    std::fs::write(FIRMWARE_FALLBACK, "1").with_context(|| format!("write 1 to {FIRMWARE_FALLBACK}"))?;
+    // Kernels without the switch, as MediaTek's, leave it to the kernel's
+    // own folders, and what was to come after it still does.
+    if let Err(e) = std::fs::write(FIRMWARE_FALLBACK, "1") {
+        skyward_sys::kmsg(&format!("firmware lookups stay with the kernel: {e:#}"))?;
+    }
     if let Some(firmware) = &cfg.firmware {
         mount_firmware(&firmware.partition)?;
     }
@@ -728,15 +734,22 @@ const BUILD_VERSION: [&str; 3] = ["ro.build.version.release", "ro.build.version.
 
 /// Set each of [`BUILD_VERSION`] to the installed system's value. An earlier
 /// run of the recovery service may have set it already, and init sets such
-/// a property only once.
+/// a property only once; a recovery whose own property files already carry
+/// the value, as ColorOS's do, has init refuse the write. The secure world
+/// reads whichever value stands, so a refused write only goes to the kernel
+/// log rather than ending what comes after it.
 #[cfg(target_os = "android")]
 fn adopt_installed_version(props: &std::collections::HashMap<String, String>) -> Result<()> {
     for name in BUILD_VERSION {
         let value = props.get(name).with_context(|| format!("the installed system says no {name}"))?;
-        if skyward_sys::prop(name).as_ref() != Some(value) {
-            skyward_sys::set_prop(name, value)?;
+        if skyward_sys::prop(name).as_ref() == Some(value) {
+            skyward_sys::kmsg(&format!("{name} is the installed system's {value}"))?;
+            continue;
         }
-        skyward_sys::kmsg(&format!("{name} is the installed system's {value}"))?;
+        match skyward_sys::set_prop(name, value) {
+            Ok(()) => skyward_sys::kmsg(&format!("{name} is the installed system's {value}"))?,
+            Err(e) => skyward_sys::kmsg(&format!("{name} stays {}: {e:#}", skyward_sys::prop(name).unwrap_or_default()))?,
+        }
     }
     Ok(())
 }

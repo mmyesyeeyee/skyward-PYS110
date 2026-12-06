@@ -90,11 +90,17 @@ enum Section {
 
 /// Read a script. Of what a `service` section may say, the lines that do
 /// not bear on how a recovery starts the program are passed over, as are
-/// sections of kinds other than the three read here.
+/// sections of kinds other than the three read here. A line before any
+/// section that begins none is passed over too: the phone's own init reads
+/// such a line, says so, and goes on, and a recovery that stopped there
+/// would read none of the partitions that name the phone's programs. Some
+/// scripts of the phone's maker open with a C comment, which init's own
+/// reader takes as no section either.
 pub fn read(text: &str) -> Result<Script> {
+    let text = without_block_comments(text);
     let mut script = Script::default();
     let mut section = Section::None;
-    for (number, words) in lines(text)? {
+    for (number, words) in lines(&text)? {
         let Some(first) = words.first() else { continue };
         match first.as_str() {
             "import" => {
@@ -117,7 +123,10 @@ pub fn read(text: &str) -> Result<Script> {
                     option(program, &words).with_context(|| format!("line {number}, of the service {}", program.name))?;
                 }
                 Section::Action => script.actions.last_mut().expect("an on section has begun").commands.push(words),
-                Section::None => bail!("line {number}: {first} begins no section, and no section has begun"),
+                // A line of a kind the recovery does not read, before any
+                // section began: the phone's own init goes on past it, and
+                // the next section is read as if it were not there.
+                Section::None => {}
             },
         }
     }
@@ -127,6 +136,30 @@ pub fn read(text: &str) -> Result<Script> {
         }
     }
     Ok(script)
+}
+
+/// `text` with every `/* … */` comment taken out, its lines kept so that
+/// the numbers in what is read off it still count as the file's.
+fn without_block_comments(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    loop {
+        let Some(open) = rest.find("/*") else { break };
+        out.push_str(&rest[..open]);
+        match rest[open..].find("*/") {
+            Some(close) => {
+                let comment = &rest[open..open + close + 2];
+                out.extend(comment.chars().filter(|c| *c == '\n'));
+                rest = &rest[open + close + 2..];
+            }
+            None => {
+                out.extend(rest[open..].chars().filter(|c| *c == '\n'));
+                return out;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// The lines of a script that hold words, each with the number of the line

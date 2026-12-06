@@ -42,6 +42,10 @@ const WIFI: u32 = 1010;
 /// loading meanwhile.
 const INTERFACE_WAIT: Duration = Duration::from_secs(20);
 
+/// How long the phone's own NVRAM program may take to hand the driver its
+/// calibration, so that the switch that powers the chip on may be taken.
+const ASSISTANT_WAIT: Duration = Duration::from_secs(15);
+
 /// How long the supplicant may take to open its control socket.
 const SOCKET_WAIT: Duration = Duration::from_secs(10);
 
@@ -631,8 +635,54 @@ fn bring_up(cfg: &Config, modules: &[PathBuf]) -> Result<()> {
         for path in skyward_modules::load(modules, &cfg.modules)? {
             skyward_sys::kmsg(&format!("loaded {}", path.display()))?;
         }
+        // On a phone whose chip takes its firmware through a device of its
+        // own, the program that downloads it runs here: after the module
+        // that makes the device is in, and before the driver that asks the
+        // chip what it is. That driver does not load until the chip has
+        // answered, so the order is what makes it load at all.
+        if let Some(loader) = &cfg.loader {
+            // The loader downloads the chip's firmware through the module
+            // just loaded, and says which chip answered. Run a second time
+            // on a chip that has already answered, it faults: the download
+            // it starts has nowhere to go. So it is run only while the chip
+            // has not said what it is, which the property it sets says.
+            let answered = skyward_sys::prop("persist.vendor.connsys.chipid")
+                .is_some_and(|id| id != "-1" && !id.is_empty());
+            if answered {
+                skyward_sys::kmsg("the chip has already said what it is; the loader is not run again")?;
+            } else {
+                // Run as the phone's own init runs it: no library path of
+                // its own, so it takes the libraries its own rpath names.
+                let out = std::process::Command::new(loader).output().with_context(|| format!("run {loader}"))?;
+                skyward_sys::kmsg(&format!(
+                    "{loader} ended {} saying {:?}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr).trim()
+                ))?;
+                ensure!(out.status.success(), "{loader} ended {}", out.status);
+            }
+            for path in skyward_modules::load(modules, &cfg.modules_after_loader)? {
+                skyward_sys::kmsg(&format!("loaded {}", path.display()))?;
+            }
+        }
+        // On a chip whose driver registers its platform callbacks only once
+        // it has been handed its calibration, the calibration goes in here:
+        // after both drivers are in and before the switch is written. The
+        // switch answers "Invalid pointer" until then, and the chip's own
+        // calibration flow takes a few seconds once it starts, so the switch
+        // is written again until it is taken.
+        if let Some(assistant) = &cfg.assistant {
+            start_assistant(assistant)?;
+        }
+        if let Some(nvram) = &cfg.nvram {
+            hand_over_nvram(nvram)?;
+        }
+        let until = Instant::now() + ASSISTANT_WAIT;
         for w in &cfg.writes {
-            fs::write(&w.path, &w.value).with_context(|| format!("write {} to {}", w.value, w.path))?;
+            while let Err(e) = fs::write(&w.path, &w.value) {
+                ensure!(Instant::now() < until, "write {} to {}: {e}", w.value, w.path);
+                thread::sleep(Duration::from_millis(200));
+            }
         }
         let until = Instant::now() + INTERFACE_WAIT;
         while !net.exists() {
@@ -670,6 +720,58 @@ fn place(file: &Firmware) -> Result<()> {
         Some(bytes) => fs::write(&to, bytes).with_context(|| format!("write {}", to.display())),
         None => skyward_sys::kmsg(&format!("the phone has no {}, and the driver starts without it", file.path)),
     }
+}
+
+/// Start the phone's own program that hands the driver its calibration. It
+/// does not end: it watches the driver's device and pushes the buffer in
+/// through an ioctl, so it is left running and reaped with the recovery.
+///
+/// It is run as root, which the recovery is: the accounts its init script
+/// names are the system's, and none of them is needed to open the driver's
+/// device, which the recovery's own rules leave to root.
+fn start_assistant(path: &str) -> Result<()> {
+    Process::new(path)
+        .current_dir("/")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .with_context(|| format!("start {path}"))?;
+    skyward_sys::kmsg(&format!("{path} is running"))?;
+    Ok(())
+}
+
+/// The command the wireless driver takes the chip's calibration through: the
+/// bytes that open it, and then the calibration itself, in one write. Sending
+/// the two apart does not work, because the driver reads the command and the
+/// buffer from the same write.
+const NVRAM_HEADER: &[u8] = b"WR-BUF:NVRAM";
+
+/// Hand the wireless driver the chip's calibration, which it will not power
+/// the chip on without.
+///
+/// MediaTek's driver registers the callbacks that power the chip on only once
+/// it holds that calibration, and until it does, writing 1 to its device
+/// answers "Invalid pointer" and the chip never comes up.
+fn hand_over_nvram(nvram: &skyward_config::Nvram) -> Result<()> {
+    let at = skyward_block::fstab::mount(&nvram.partition)?;
+    let file = at.join(&nvram.path);
+    let mut bytes = fs::read(&file).with_context(|| format!("read {}", file.display()))?;
+    ensure!(
+        bytes.len() >= nvram.bytes,
+        "{} holds {} bytes, and the chip's calibration is {} of them",
+        file.display(),
+        bytes.len(),
+        nvram.bytes
+    );
+    bytes.truncate(nvram.bytes);
+    let mut command = Vec::with_capacity(NVRAM_HEADER.len() + bytes.len());
+    command.extend_from_slice(NVRAM_HEADER);
+    command.extend_from_slice(&bytes);
+    let device = Path::new("/dev/wmtWifi");
+    fs::write(device, &command).with_context(|| format!("hand the chip its calibration through {}", device.display()))?;
+    skyward_sys::kmsg(&format!("handed the chip {} bytes of its calibration", bytes.len()))?;
+    Ok(())
 }
 
 /// Start the supplicant on the interface, and wait for its control socket.

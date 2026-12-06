@@ -16,6 +16,7 @@ anyhow = { workspace = true }
 clap = { version = "4.5.51", features = ["derive"] }
 skyward-config = { path = "../skyward-config" }
 skyward-block = { path = "../skyward-block" }
+skyward-browser = { path = "../skyward-browser" }
 skyward-vab = { path = "../skyward-vab" }
 skyward-modules = { path = "../skyward-modules" }
 skyward-info = { path = "../skyward-info" }

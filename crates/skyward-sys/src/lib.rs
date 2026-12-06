@@ -172,7 +172,66 @@ impl Power {
 }
 
 pub fn power(target: Power) -> Result<()> {
-    set_prop("sys.powerctl", target.command())
+    // init takes `sys.powerctl` itself, syncing and unmounting first, and a
+    // recovery's init.rc has the rule that does it. A phone maker's init.rc
+    // may have that rule commented out, as this phone's does, and the
+    // property is then set and never read: the phone stays where it is,
+    // which is what a reboot page that does nothing looks like.
+    //
+    // So the property is set, and a moment is given for init to act on it.
+    // Where nothing happened, the kernel is asked directly: it restarts the
+    // phone without syncing, which loses nothing that was not already
+    // written.
+    set_prop("sys.powerctl", target.command())?;
+    std::thread::sleep(std::time::Duration::from_millis(1500));
+    reboot_through_the_kernel(target)
+}
+
+/// Restart the phone by asking the kernel, for an init that does not read
+/// `sys.powerctl`. `reboot(2)` with the argument a phone's bootloader reads
+/// out of misc: a plain restart, one into the recovery, one into the
+/// bootloader, or a stop.
+///
+/// The call is made through the kernel's own table of system calls rather
+/// than a library's: Android's libc keeps no binding for it, and the call
+/// has had the same number on every AArch64 kernel there is.
+#[cfg(target_os = "android")]
+fn reboot_through_the_kernel(target: Power) -> Result<()> {
+    use std::ffi::CString;
+    /// `reboot(2)`, as AArch64 numbers it.
+    const SYS_REBOOT: libc::c_long = 142;
+    /// What `reboot(2)` takes: restart, then the word the bootloader reads.
+    const RESTART2: libc::c_int = 0xA1B2_C3D4u32 as libc::c_int;
+    // What the kernel takes: the words a bootloader's misc command is made
+    // of, and nothing for a plain restart.
+    let how = match target {
+        Power::System => "",
+        Power::Recovery => "recovery",
+        Power::Fastboot => "fastboot",
+        Power::Bootloader => "bootloader",
+        Power::Edl => "edl",
+        Power::Off => return Err(anyhow!("the kernel stops the phone only through init")),
+    };
+    let word = CString::new(how)?;
+    // Safety: a NUL-terminated word, which the call reads and does not keep.
+    let done = unsafe {
+        libc::syscall(
+            SYS_REBOOT,
+            RESTART2,
+            word.as_ptr() as libc::c_long,
+            0 as libc::c_long,
+            0 as libc::c_long,
+        )
+    };
+    if done == 0 {
+        return Err(anyhow!("the kernel took the restart into {how:?} and did not go"));
+    }
+    Err(std::io::Error::last_os_error()).with_context(|| format!("restart the phone into {how:?}"))
+}
+
+#[cfg(not(target_os = "android"))]
+fn reboot_through_the_kernel(_target: Power) -> Result<()> {
+    anyhow::bail!("this host has no kernel to restart")
 }
 
 /// The folder the recovery service keeps what it makes for itself in, for

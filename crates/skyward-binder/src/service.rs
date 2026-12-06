@@ -49,6 +49,113 @@ fn methods() -> Result<Methods> {
     Ok(methods_of(sdk.parse().with_context(|| format!("{SDK} is {sdk:?}"))?))
 }
 
+/// The numbering `binder`'s directory keeps, found by trying.
+///
+/// Two things have to be right before the directory answers at all, and
+/// neither can be read off the phone:
+///
+/// * the mark its libbinder puts in every call header. A call opening with
+///   the other build's mark is answered by libbinder's own object methods,
+///   which never look at it, and turned away by every method of an interface,
+///   which does;
+/// * the number the directory gives each of its methods, which follows the
+///   build it was made as.
+///
+/// So each mark is tried with each of the codes a lookup is numbered at, and
+/// the first that answers a lookup of a service nobody registered with a
+/// null object settles both. What was tried goes to the kernel log, so a
+/// directory that answers none of them says so there rather than leaving the
+/// recovery silent.
+#[cfg(target_os = "android")]
+fn numbering(binder: &crate::driver::Binder) -> Result<Methods> {
+    static FOUND: std::sync::OnceLock<Methods> = std::sync::OnceLock::new();
+    if let Some(found) = FOUND.get() {
+        return Ok(*found);
+    }
+    let mut said = Vec::new();
+    let mut found = None;
+    // The codes `checkService` is given by the builds known here: two before
+    // Android 16 declared its own lookups, three after.
+    for (mark, name) in [(super::parcel::HEADER, "recovery"), (super::parcel::HEADER_SYSTEM, "system")] {
+        for code in [2u32, 3] {
+            let mut why = String::new();
+            let answer = asked(binder, mark, code, &mut why);
+            said.push(format!("{name}/{code}:{}", match &answer {
+                Some(Some(_)) => "object".to_string(),
+                Some(None) => "null".to_string(),
+                None => format!("{why}"),
+            }));
+            if answer == Some(None) && found.is_none() {
+                super::parcel::settle_mark(mark);
+                found = Some(match code {
+                    3 => Methods { check_service: 3, add_service: 5, list_services: 6, is_declared: 9 },
+                    _ => Methods { check_service: 2, add_service: 3, list_services: 4, is_declared: 7 },
+                });
+            }
+        }
+    }
+    let _ = skyward_sys::kmsg(&format!("the service directory was tried: {}", said.join(" ")));
+    let found = found.unwrap_or_else(|| methods().unwrap_or(methods_of(LOOKUPS_DECLARED)));
+    let _ = skyward_sys::kmsg(&format!(
+        "the service directory numbers its lookups at {} and was reached under the {} mark (the recovery's own build says {})",
+        found.check_service,
+        if super::parcel::recovery_mark() { "recovery" } else { "system" },
+        skyward_sys::prop("ro.build.version.sdk").unwrap_or_default()
+    ));
+    let _ = FOUND.set(found);
+    Ok(found)
+}
+
+/// What the directory answered to a lookup of a service nobody registered,
+/// the call opening with `mark` and numbered `code`: the object it named,
+/// none for a null one, or why nothing could be read. `why` says what went
+/// wrong.
+///
+/// A directory may answer a lookup in either of two layouts: with the mark
+/// every call is answered by first, which a method that went through writes,
+/// or with the object alone, as the older copies of its interface do for
+/// lookups. Both are read, the object alone only where the marked one leaves
+/// nothing readable behind it.
+#[cfg(target_os = "android")]
+fn asked(binder: &crate::driver::Binder, mark: i32, code: u32, why: &mut String) -> Option<Option<u32>> {
+    let directory = match binder.directory() {
+        Ok(directory) => directory,
+        Err(e) => {
+            *why = format!("{e:#}");
+            return None;
+        }
+    };
+    let mut call = Parcel::call_with(mark, DIRECTORY);
+    call.string("skyward.this.service.is.not.registered");
+    let reply = match directory.transact(code, &call) {
+        Ok(reply) => reply,
+        Err(e) => {
+            *why = format!("{e:#}");
+            return None;
+        }
+    };
+    let bytes = reply.bytes();
+    let mut read = reply.read();
+    match status::ok(&mut read) {
+        Ok(()) => match read.object() {
+            Ok(object) => return Some(object),
+            Err(e) => *why = format!("after the mark: {e:#}"),
+        },
+        Err(e) => *why = format!("{e:#}"),
+    }
+    let mut plain = crate::parcel::Reader::new(bytes);
+    match plain.object() {
+        Ok(object) => {
+            why.clear();
+            Some(object)
+        }
+        Err(e) => {
+            *why = format!("{why}; unmarked: {e:#}");
+            None
+        }
+    }
+}
+
 /// Every dump priority a service can register at, and the one a service
 /// registers at that asks for none.
 const DUMP_PRIORITY_ALL: i32 = 0b1111;
@@ -87,7 +194,7 @@ pub fn find<'a>(binder: &'a crate::driver::Binder, name: &str) -> Result<Option<
     let directory = binder.directory()?;
     let mut call = Parcel::call(DIRECTORY);
     call.string(name);
-    let reply = directory.transact(methods()?.check_service, &call).with_context(|| format!("look up {name}"))?;
+    let reply = directory.transact(numbering(binder)?.check_service, &call).with_context(|| format!("look up {name}"))?;
     let mut read = reply.read();
     status::ok(&mut read).with_context(|| format!("look up {name}"))?;
     match read.object().with_context(|| format!("read what the directory answered for {name}"))? {
@@ -108,7 +215,7 @@ pub fn add(binder: &crate::driver::Binder, name: &str, number: u64) -> Result<()
     call.object(number);
     call.bool(false);
     call.i32(DUMP_PRIORITY_DEFAULT);
-    let reply = directory.transact(methods()?.add_service, &call).with_context(|| format!("register {name}"))?;
+    let reply = directory.transact(numbering(binder)?.add_service, &call).with_context(|| format!("register {name}"))?;
     status::ok(&mut reply.read()).with_context(|| format!("register {name}"))
 }
 
@@ -119,7 +226,7 @@ pub fn names(binder: &crate::driver::Binder) -> Result<Vec<String>> {
     let directory = binder.directory()?;
     let mut call = Parcel::call(DIRECTORY);
     call.i32(DUMP_PRIORITY_ALL);
-    let reply = directory.transact(methods()?.list_services, &call).context("list what has registered")?;
+    let reply = directory.transact(numbering(binder)?.list_services, &call).context("list what has registered")?;
     let mut read = reply.read();
     status::ok(&mut read).context("list what has registered")?;
     let count = read.i32().context("read how many have registered")?;
@@ -146,15 +253,44 @@ pub fn interface(service: &crate::driver::Handle) -> Result<String> {
 /// directory turns away a hardware service the description does not name,
 /// so a service that will not register is often one the directory cannot
 /// see described.
+///
+/// The directory is the recovery's own program, and a recovery ramdisk
+/// taken from a stock build is older than the system beside it: its
+/// directory may keep the numbering of the build it was made as, whatever
+/// the recovery's property files say, and one that keeps a numbering from
+/// before this call was declared answers it with "unsupported operation"
+/// rather than with a name. A directory that turns the question away is
+/// taken not to know the service described, which has the directory read
+/// the descriptions again, as the caller goes on to have it do either way.
 #[cfg(target_os = "android")]
 pub fn declared(binder: &crate::driver::Binder, name: &str) -> Result<bool> {
-    let directory = binder.directory()?;
-    let mut call = Parcel::call(DIRECTORY);
-    call.string(name);
-    let reply = directory.transact(methods()?.is_declared, &call).with_context(|| format!("ask whether {name} is described"))?;
-    let mut read = reply.read();
-    status::ok(&mut read).with_context(|| format!("ask whether {name} is described"))?;
-    read.bool().with_context(|| format!("read whether {name} is described"))
+    let ask = |which: u32| -> Result<bool> {
+        let directory = binder.directory()?;
+        let mut call = Parcel::call(DIRECTORY);
+        call.string(name);
+        let reply = directory.transact(which, &call).with_context(|| format!("ask whether {name} is described"))?;
+        let mut read = reply.read();
+        status::ok(&mut read).with_context(|| format!("ask whether {name} is described"))?;
+        read.bool().with_context(|| format!("read whether {name} is described"))
+    };
+    let methods = numbering(binder)?;
+    let other = match methods.is_declared {
+        7 => 9,
+        _ => 7,
+    };
+    match ask(methods.is_declared) {
+        Ok(answer) => Ok(answer),
+        Err(e) => match ask(other) {
+            Ok(answer) => Ok(answer),
+            Err(_) => {
+                // A directory of a build before this call existed: it is
+                // told of the service by the recovery's own description
+                // being written again, and it reads it as it starts again.
+                eprintln!("the service directory cannot be asked whether {name} is described: {e:#}");
+                Ok(false)
+            }
+        },
+    }
 }
 
 #[cfg(test)]
