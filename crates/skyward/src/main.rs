@@ -225,6 +225,13 @@ enum Cmd {
 }
 
 fn main() -> Result<()> {
+    // A panic ends the process, and with it the log's last line: the note
+    // it was about to write never leaves the buffer. So the panic itself is
+    // written to the kernel log first, where the reason a page went away
+    // can be read back.
+    std::panic::set_hook(Box::new(|info| {
+        let _ = skyward_sys::kmsg(&format!("skyward: PANIC {info}"));
+    }));
     // init starts the recovery service by path with no arguments.
     let started_as = std::env::args_os().next().unwrap_or_default();
     let name = Path::new(&started_as).file_name().unwrap_or_default();

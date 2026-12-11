@@ -2,7 +2,7 @@ use crate::app::{
     Action, BackupAt, BackupEnd, BackupJob, Check, ClashChoice, Confirm, Damage, Data, Dock, DownloadEnd, EraseStop, Field, FileKind,
     FileOp, FileTask, Fold, Folder, Frame, FsAction, FsChoice, FsRow, Have, HeroArt, Hit, Install, JobEnd, Keys, Pick, Place, Region, Rows,
     Screen, SkywardCheck, SkywardEnd, SkywardJob, SkywardStage, Slider, Source, State, Switch, SystemsWork, Target, UsbDrive, UsbLink, Wipe,
-    ADDABLE, BACKUP_PARTS, DATA_PART, DATA_PARTITION, DOWNLOADS, FASTBOOT_CHOICES, MEDIA_PART, SCREEN_OFF, TARGETS, TIME_ZONES, UTC, WIPES, installs, listed, starting,
+    ADDABLE, BACKUP_PARTS, CARD_ROW, DATA_PART, DATA_PARTITION, DOWNLOADS, FASTBOOT_CHOICES, MEDIA_PART, SCREEN_OFF, TARGETS, TIME_ZONES, UTC, WIPES, installs, listed, starting,
 };
 use crate::canvas::Canvas;
 use crate::color::Rgba;
@@ -448,7 +448,14 @@ pub fn mount(cx: &Ctx) -> Frame {
                 .zip(&subs)
                 .map(|(m, sub)| {
                     let trail = if m.holders.is_empty() { Trail::Switch(m.mounted) } else { Trail::Text(l.pick(texts::mount::IN_USE)) };
-                    Row::new(&m.base).subtitle(sub).trail(trail)
+                    // The card is no partition of the phone's, so its row is
+                    // named the way the pages name a place rather than by the
+                    // name the table would give it.
+                    let name = match m.base.as_str() {
+                        CARD_ROW => l.pick(texts::place::CARD),
+                        other => other,
+                    };
+                    Row::new(name).subtitle(sub).trail(trail)
                 })
                 .collect();
             let list = widgets::list(&mut c, t, f, y, &rows);
@@ -1559,11 +1566,26 @@ pub fn backup(cx: &Ctx) -> Frame {
         Some(UsbDrive::Unreadable(_)) => texts::usb_drive::UNREADABLE,
         None => texts::usb_drive::WANTED,
     });
-    let places = widgets::list(&mut c, t, f, y, &[
-        Row::new(place_name(l, Place::Storage)).subtitle(&storage).trail(Trail::Check(s.backup_to == Place::Storage)),
-        Row::new(place_name(l, Place::UsbDrive)).subtitle(usb).trail(Trail::Check(s.backup_to == Place::UsbDrive)),
-    ]);
-    out.extend(hits(&places.rows, &[Action::BackupTo(Place::Storage), Action::BackupTo(Place::UsbDrive)]));
+    let places = {
+        let mut rows = vec![
+            Row::new(place_name(l, Place::Storage)).subtitle(&storage).trail(Trail::Check(s.backup_to == Place::Storage)),
+            Row::new(place_name(l, Place::UsbDrive)).subtitle(usb).trail(Trail::Check(s.backup_to == Place::UsbDrive)),
+        ];
+        let mut actions = vec![Action::BackupTo(Place::Storage), Action::BackupTo(Place::UsbDrive)];
+        // A card in the phone's slot is a place to keep a backup, as a drive
+        // is, and is offered only while one is in.
+        if s.card.is_some() {
+            let card = l.pick(match &s.card {
+                Some(UsbDrive::Unreadable(_)) => texts::card::UNREADABLE,
+                _ => texts::backup::CONNECTED,
+            });
+            rows.push(Row::new(place_name(l, Place::Card)).subtitle(card).trail(Trail::Check(s.backup_to == Place::Card)));
+            actions.push(Action::BackupTo(Place::Card));
+        }
+        let places = widgets::list(&mut c, t, f, y, &rows);
+        out.extend(hits(&places.rows, &actions));
+        places
+    };
     let y = widgets::section(&mut c, t, f, places.bottom, l.pick(texts::common::OPTIONS));
     let options = widgets::list(&mut c, t, f, y, &[
         Row::new(l.pick(texts::backup::COMPRESS)).subtitle(l.pick(texts::backup::COMPRESS_NOTE)).trail(Trail::Switch(s.compress)),

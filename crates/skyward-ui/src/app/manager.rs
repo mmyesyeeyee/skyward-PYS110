@@ -14,6 +14,11 @@ pub const USB_DRIVE_WANTED: Text = texts::usb_drive::WANTED;
 /// Where the card in the phone's own slot is shown.
 pub const CARD_DRIVE: &str = "/mnt/card";
 
+/// The card's name among the mount page's rows, where the others are the
+/// partitions the phone's table names. `card` names no partition, so the
+/// page gives it a name of its own to show.
+pub const CARD_ROW: &str = "card";
+
 /// What a card that cannot be read is said to be, and what is asked for
 /// while none is in.
 pub const CARD_UNREADABLE: Text = texts::card::UNREADABLE;
@@ -359,6 +364,10 @@ impl App {
         self.state.card = card;
         self.state.drive = Folder::new("");
         self.refresh();
+        // The backups listed change with the card, as they do with a drive.
+        if self.screen() == Screen::Restore {
+            return vec![self.find_backups()];
+        }
         let page = Screen::Choose(Place::Card);
         if self.screen() != page {
             return Vec::new();
