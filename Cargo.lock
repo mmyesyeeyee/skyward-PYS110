@@ -2686,6 +2686,7 @@ dependencies = [
  "anyhow",
  "clap",
  "hex",
+ "lz4_flex 0.14.0",
  "rust-fs-core",
  "rust-fs-erofs",
  "serde_json",

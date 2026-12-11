@@ -7,7 +7,9 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 mod avb;
+#[cfg(feature = "stock")]
 mod described;
+mod vendorboot;
 
 use skyward_bootimg::{BootImage, Ramdisk};
 
@@ -71,12 +73,62 @@ enum Cmd {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Build a Skyward image on top of a phone whose recovery is a fragment
+    /// of vendor_boot rather than a partition of its own. The platform
+    /// ramdisk, the device tree and the bootconfig stay as the phone's build
+    /// made them; Skyward takes the place of the recovery program inside the
+    /// recovery fragment.
+    VendorBoot {
+        /// The phone's own vendor_boot, the whole partition.
+        #[arg(long)]
+        stock: PathBuf,
+        /// Skyward built for the phone (aarch64-linux-android).
+        #[arg(long)]
+        binary: PathBuf,
+        /// skyward-system-init built for the phone and linked statically.
+        #[arg(long)]
+        system_init: PathBuf,
+        /// The device configuration, devices/<codename>.toml.
+        #[arg(long)]
+        config: PathBuf,
+        /// The UI typeface.
+        #[arg(long)]
+        font: PathBuf,
+        /// The terminal's monospaced typeface.
+        #[arg(long)]
+        mono: PathBuf,
+        /// The monospaced typeface's licence.
+        #[arg(long)]
+        mono_license: PathBuf,
+        /// The task profiles init reads.
+        #[arg(long)]
+        task_profiles: PathBuf,
+        /// The service description file transfer is started from.
+        #[arg(long)]
+        mtp_rc: PathBuf,
+        /// The linker configuration the ramdisk names but does not carry.
+        #[arg(long)]
+        ld_config: PathBuf,
+        /// The library that answers adbd's question about running as root.
+        #[arg(long)]
+        adbd_root_lib: PathBuf,
+        /// The library the phone's wlan_assistant links against, when the
+        /// phone has one to carry.
+        #[arg(long)]
+        wifi_lib: Option<PathBuf>,
+        /// A ramdisk path or folder to leave out, to make room.
+        #[arg(long = "drop")]
+        drops: Vec<String>,
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Print the stock build a device's recovery is made on, as lines of
     /// name=value: its version, where its full update package is, and the
     /// SHA-256 of the recovery partition in that package. Given somewhere
     /// to write it, also take that partition out of the package on its
     /// server, reading only what the partition takes, and write it there
     /// once its SHA-256 is that one.
+    #[cfg(feature = "stock")]
     Stock {
         /// The device configuration, devices/<codename>.toml.
         #[arg(long)]
@@ -92,6 +144,7 @@ enum Cmd {
     /// under `out` as the partition and then the path in it. Only the
     /// parts of the package that hold these files are downloaded, each
     /// checked against the package's own sum of it.
+    #[cfg(feature = "stock")]
     Described {
         /// The device configuration, devices/<codename>.toml.
         #[arg(long)]
@@ -108,6 +161,37 @@ enum Cmd {
 
 fn main() -> Result<()> {
     match Cli::parse().cmd {
+        Cmd::VendorBoot {
+            stock,
+            binary,
+            system_init,
+            config,
+            font,
+            mono,
+            mono_license,
+            task_profiles,
+            mtp_rc,
+            ld_config,
+            adbd_root_lib,
+            wifi_lib,
+            drops,
+            out,
+        } => vendorboot::build(&vendorboot::Inputs {
+            stock: &stock,
+            binary: &binary,
+            system_init: &system_init,
+            config: &config,
+            font: &font,
+            mono: &mono,
+            mono_license: &mono_license,
+            task_profiles: &task_profiles,
+            mtp_rc: &mtp_rc,
+            ld_config: &ld_config,
+            adbd_root_lib: &adbd_root_lib,
+            wifi_lib: wifi_lib.as_deref(),
+            drops,
+            out: &out,
+        }),
         Cmd::List { image } => list(&image),
         Cmd::Cat { image, path } => {
             let rd = Ramdisk::decode(&BootImage::read(&image)?.ramdisk)?;
@@ -172,6 +256,7 @@ fn main() -> Result<()> {
             let bytes = img.to_bytes()?;
             write(&out, &img, &avb::footed(&bytes, "recovery", size, &Sha256::digest(&bytes))?)
         }
+        #[cfg(feature = "stock")]
         Cmd::Stock { config, out } => {
             let stock = skyward_config::DeviceConfig::load(&config)?.stock.with_context(|| format!("{} names no stock build", config.display()))?;
             println!("version={}\npackage={}\nrecovery={}", stock.version, stock.package, stock.recovery);
@@ -180,6 +265,7 @@ fn main() -> Result<()> {
                 None => Ok(()),
             }
         }
+        #[cfg(feature = "stock")]
         Cmd::Described { config, partitions, out } => {
             let stock = skyward_config::DeviceConfig::load(&config)?.stock.with_context(|| format!("{} names no stock build", config.display()))?;
             let partitions = if partitions.is_empty() { skyward_programs::phone::PARTITIONS.map(str::to_string).to_vec() } else { partitions };
@@ -194,6 +280,7 @@ const RECOVERY: &str = "recovery";
 /// Take the recovery partition out of the stock build's full update package
 /// on its server, reading only what that partition takes of it, and write it
 /// to `out` once its SHA-256 is the one the configuration names.
+#[cfg(feature = "stock")]
 fn take_stock_recovery(stock: &skyward_config::Stock, out: &Path) -> Result<()> {
     let parent = out.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
     std::fs::create_dir_all(parent).with_context(|| format!("make {}", parent.display()))?;

@@ -12,23 +12,30 @@ workspace = true
 name = "skyward-pack"
 path = "src/main.rs"
 
+[features]
+default = []
+# Takes the stock recovery out of a full update package on its server, which
+# needs a TLS stack and so a C toolchain to build.
+stock = ["dep:unpayload", "dep:skyward-programs", "dep:rust-fs-core", "dep:rust-fs-erofs", "dep:hex", "dep:tempfile"]
+
 [dependencies]
 anyhow = { workspace = true }
 clap = { version = "4.5.51", features = ["derive"] }
-hex = { workspace = true }
+hex = { workspace = true, optional = true }
+lz4_flex = "0.14.0"
 # Reads the filesystem of a partition where it lies in a package, through
 # whatever gives it the partition's bytes.
-rust-fs-core = "0.4.4"
-rust-fs-erofs = "0.6.0"
+rust-fs-core = { version = "0.4.4", optional = true }
+rust-fs-erofs = { version = "0.6.0", optional = true }
 sha2 = "0.10.9"
 skyward-bootimg = { path = "../skyward-bootimg" }
 skyward-config = { path = "../skyward-config" }
-skyward-programs = { path = "../skyward-programs" }
-tempfile = "3.27.0"
+skyward-programs = { path = "../skyward-programs", optional = true }
+tempfile = { version = "3.27.0", optional = true }
 # Takes the stock recovery partition out of a full update package on its
 # server, reading only what that partition takes, and reads the other
 # partitions where they lie in it.
-unpayload = { version = "0.1.2", default-features = false, features = ["http"] }
+unpayload = { version = "0.1.2", default-features = false, features = ["http"], optional = true }
 
 [dev-dependencies]
 serde_json = "1.0.145"
