@@ -1038,7 +1038,39 @@ fn read_mounts(services: &[Service]) -> Result<Vec<skyward_ui::app::MountRow>> {
             holders: using.into_iter().collect(),
         });
     }
+    // The cards that are not the phone's own. A phone with a card slot has
+    // partitions the phone's table never names: the kernel says which block
+    // devices can be taken out, and those are the ones listed here.
+    let table = fs::read_to_string("/proc/mounts").unwrap_or_default();
+    for drive in usb::cards().unwrap_or_default() {
+        let name = drive.disk.clone();
+        let device = Path::new("/dev/block").join(&name);
+        let point = card_point(&name);
+        let mounted = table.lines().any(|line| {
+            let mut words = line.split_whitespace();
+            words.next();
+            words.next() == Some(point.to_str().unwrap_or_default())
+        });
+        let mut using = BTreeSet::new();
+        if mounted
+            && let Ok(number) = skyward_block::devnum(&device)
+        {
+            using.extend(holders.get(&number).into_iter().flatten().cloned());
+        }
+        rows.push(MountRow {
+            base: name,
+            point: point.display().to_string(),
+            mounted,
+            holders: using.into_iter().collect(),
+        });
+    }
     Ok(rows)
+}
+
+/// Where a card's partition is mounted: under `/mnt`, as the page's other
+/// partitions are.
+fn card_point(name: &str) -> PathBuf {
+    Path::new("/mnt").join(name)
 }
 
 /// What the phone's boot control holds of the slots, or why it cannot be
@@ -1390,6 +1422,10 @@ impl<'a> Pages<'a> {
         {
             app.state.vibration = start;
         }
+        // A motor the phone's table names as an LED is switched on and off:
+        // it has one strength, and a slider that cannot change how hard it
+        // taps is worse than none.
+        app.state.vibration_switch = cfg.haptics.as_ref().and_then(|h| h.led.as_ref()).is_some();
         // A phone whose panel is too dim at the page's own start says where
         // the slider should start instead. The slider's own start is one
         // step of the keys from its left end, which on a panel driven
@@ -2625,21 +2661,6 @@ impl Pages<'_> {
                 power(target)?
             }
             Effect::Dismiss => self.done_with_request()?,
-            // The browser takes the screen and gives it back when it is
-            // left: its own loop reads the touch screen and paints the
-            // frames the engine sends, so nothing else runs until it ends.
-            Effect::Browser => {
-                let result = crate::browser::run(&mut self.surface, &mut self.inputs, &self.fonts, &self.servers);
-                self.app.refresh();
-                if let Err(e) = result {
-                    // Kept where adb can read it: the page shows one line, and
-                    // dmesg is noisy enough to lose it.
-                    let _ = std::fs::create_dir_all("/data/local/tmp/skyward-browser");
-                    let _ = std::fs::write("/data/local/tmp/skyward-browser/last-error.txt", format!("{e:#}\n"));
-                    skyward_sys::kmsg(&format!("browser: {e:#}"))?;
-                    self.app.report(&format!("浏览器：{e:#}"), monotonic_ms());
-                }
-            }
             Effect::FactoryReset => self.reset_asked(now)?,
             Effect::Wipe(chosen) => self.wipe(chosen, now)?,
             Effect::Install => self.installer.as_ref().context("no installer holds an update")?.install(),
@@ -2828,15 +2849,28 @@ impl Pages<'_> {
             // A partition that will not mount, or is in use, is the
             // page's to report; the recovery carries on.
             Effect::Mount(base) => {
-                let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
-                if let Err(e) = skyward_vab::mount_one(slot, &base) {
+                // A card is not in the phone's table, so it is mounted by
+                // its device rather than by the table's place for it.
+                let result = match usb::cards().unwrap_or_default().into_iter().find(|drive| drive.disk == base) {
+                    Some(drive) => usb::mount(&drive, &card_point(&base)).map(|_| ()),
+                    None => {
+                        let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+                        skyward_vab::mount_one(slot, &base).map(|_| ())
+                    }
+                };
+                if let Err(e) = result {
                     self.app.mount_failed(MountFailure { mounting: true, base, detail: format!("{e:#}") });
                 }
                 self.app.set_mounts(self.mounts());
             }
             Effect::Unmount(base) => {
-                let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
-                if let Err(e) = skyward_vab::unmount_one(slot, &base) {
+                let result = if usb::cards().unwrap_or_default().iter().any(|drive| drive.disk == base) {
+                    skyward_block::mount::umount(&card_point(&base))
+                } else {
+                    let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+                    skyward_vab::unmount_one(slot, &base)
+                };
+                if let Err(e) = result {
                     self.app.mount_failed(MountFailure { mounting: false, base, detail: format!("{e:#}") });
                 }
                 self.app.set_mounts(self.mounts());

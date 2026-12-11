@@ -406,7 +406,13 @@ fn backup(t: BackupTask, tell: &dyn Fn(Event), cancel: &AtomicBool) -> Result<Pa
     }
     if efs {
         for name in &t.efs {
-            let device = partition(name);
+            // A phone of two slots keeps some of these apart by slot: the
+            // modem image is modem_a and modem_b, where the calibration
+            // files are the same on both. The slot's own is the one the
+            // installed system runs with, so the plain name is tried first
+            // and the slot's after it.
+            let plain = partition(name);
+            let device = if plain.exists() { plain } else { partition(&format!("{name}{}", slot.suffix())) };
             ensure!(device.exists(), "the phone has no partition {name}");
             let size = skyward_block::size_bytes(&device)?;
             plan.push((Part::Efs, name.clone(), Source::Block(device), size));

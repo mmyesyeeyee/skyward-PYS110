@@ -9,6 +9,10 @@
 
 [device]
 codename = "pys110"
+# The same phone by its other names: `PYS110` is the model, `OP68F7L1` is
+# what the packages built for it check in their pre-device line, and `ossi`
+# is what Android calls it. A package naming any of them is this phone's.
+aliases = ["PYS110", "OP68F7L1", "ossi"]
 brand = "OnePlus"
 model = "OnePlus Turbo 6X"
 ab = true
@@ -64,7 +68,12 @@ mounted = ["persist", "nvdata"]
 # settings in nvdata, nvram and nvcfg, the radio's file system (fsg/fsc),
 # and the calibration data in persist and protect1/protect2.
 [backup]
-efs = ["nvdata", "nvram", "nvcfg", "fsg", "fsc", "persist", "protect1", "protect2"]
+# The baseband and the calibration that goes with it. This phone has no fsg
+# or fsc -- those are Qualcomm's, and a name the phone has no partition for
+# stops the whole part -- so the list is what /dev/block/by-name holds here.
+# modem is kept apart by slot (modem_a, modem_b) and resolves to the running
+# slot's.
+efs = ["modem", "nvdata", "nvram", "nvcfg", "persist", "protect1", "protect2"]
 
 # Where ColorOS keeps logs in the data partition.
 [wipe]

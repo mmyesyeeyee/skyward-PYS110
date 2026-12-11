@@ -33,16 +33,6 @@ impl App {
                 self.refresh();
             }
             Action::Back | Action::CloseSearch => return self.back(now),
-            // The browser unpacks its runtime into internal storage, which
-            // the decrypt page opens; the network it downloads with is the
-            // WLAN page's, and it says so itself if none is joined.
-            Action::Browser => {
-                if !self.state.data.storage_open() {
-                    self.open(Screen::Decrypt);
-                    return self.arrive_at(Screen::Decrypt);
-                }
-                return vec![Effect::Browser];
-            }
             Action::Theme { dark } => {
                 if self.state.dark != dark {
                     self.state.dark = dark;

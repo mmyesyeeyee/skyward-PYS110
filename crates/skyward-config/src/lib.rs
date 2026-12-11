@@ -342,6 +342,11 @@ pub struct Names {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Device {
     pub codename: String,
+    /// The other names the same phone goes by, so an update package built
+    /// under one of them is taken rather than refused: a phone has a name
+    /// its packages check, a model number, and the one Android calls it.
+    #[serde(default)]
+    pub aliases: Vec<String>,
     #[serde(default)]
     pub brand: String,
     #[serde(default)]

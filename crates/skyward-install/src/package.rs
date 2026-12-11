@@ -9,6 +9,7 @@ use crate::Refusal;
 use anyhow::{bail, Context, Result};
 use std::collections::BTreeMap;
 use std::io::{Read, Seek, SeekFrom};
+use std::sync::OnceLock;
 use zip::{CompressionMethod, ZipArchive};
 
 const PAYLOAD: &str = "payload.bin";
@@ -149,7 +150,7 @@ pub fn check(update: &Update, phone: &Phone) -> Result<(), Refusal> {
         return Err(Refusal::NotAb(kind.to_string()));
     }
     let devices = m.get("pre-device").unwrap_or_default();
-    if !listed(&phone.device, devices) {
+    if !answers_to(&phone.device, devices) {
         return Err(Refusal::OtherDevice(devices.to_string()));
     }
     if let Some(serials) = m.get("serialno")
@@ -182,6 +183,27 @@ pub fn check(update: &Update, phone: &Phone) -> Result<(), Refusal> {
 /// Whether `name` is one of the `|`-separated names in `list`.
 fn listed(name: &str, list: &str) -> bool {
     list.split('|').any(|n| n.trim() == name)
+}
+
+/// The other names this phone answers to, set from its device table at start.
+///
+/// A phone has more than one name: the one its updater scripts check, the
+/// one its model number gives, and the one Android calls it by. This phone
+/// is `<codename>` to Android, `PYS110` as a model, and `OP68F7L1` to the
+/// packages built for it, and a package names whichever its makers chose in
+/// the `pre-device` line. All of them are accepted, so an update is refused
+/// for the phone it is not for rather than for the name it was made under.
+static ALIASES: OnceLock<Vec<String>> = OnceLock::new();
+
+/// Say the names the device table gives, once, before any package is read.
+pub fn set_aliases(aliases: Vec<String>) {
+    let _ = ALIASES.set(aliases);
+}
+
+/// Whether a package naming `list` was made for this phone, by any of its
+/// names.
+fn answers_to(name: &str, list: &str) -> bool {
+    listed(name, list) || ALIASES.get().is_some_and(|aliases| aliases.iter().any(|alias| listed(alias, list)))
 }
 
 #[cfg(test)]

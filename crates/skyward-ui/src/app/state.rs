@@ -35,6 +35,10 @@ pub struct State {
     /// How strongly the motor taps, from 0 at the slider's left end to 1
     /// at its right.
     pub vibration: f32,
+    /// The motor is a switch rather than a motor that takes a strength: it
+    /// is on at one strength or off, and no slider can change how hard it
+    /// taps. A phone of that kind hides the strength slider.
+    pub vibration_switch: bool,
     /// A computer connected over USB is offered internal storage.
     pub file_transfer: bool,
     pub reboot: usize,
@@ -210,6 +214,7 @@ impl Default for State {
             now: 0,
             vibrate: true,
             vibration: SLIDER_START,
+            vibration_switch: false,
             // File transfer starts off: the port comes up with adb alone, so
             // a phone that cannot be seen still answers, and the storage is
             // offered from the settings page when it is wanted. A port that

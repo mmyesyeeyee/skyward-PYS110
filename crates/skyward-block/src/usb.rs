@@ -10,9 +10,10 @@ use std::path::{Component, Path};
 
 /// Where the kernel lists its disks, each a link to the device it is.
 const SYS_BLOCK: &str = "/sys/block";
-
 /// Where ueventd makes the nodes of disks and partitions.
 const DEV_BLOCK: &str = "/dev/block";
+/// The links naming every partition the phone boots from.
+const BY_NAME: &str = "/dev/block/by-name";
 
 /// The filesystems a USB drive may hold, in the order they are tried, with
 /// what each is mounted with to give names as the drive keeps them: FAT
@@ -53,15 +54,26 @@ impl Drive {
 /// The USB drives plugged in that hold anything, by the names of their
 /// disks. A drive pulled out while it is looked at is left out.
 pub fn drives() -> Result<Vec<Drive>> {
-    drives_in(Path::new(SYS_BLOCK))
+    disks_in(Path::new(SYS_BLOCK), on_usb)
 }
 
-fn drives_in(listed: &Path) -> Result<Vec<Drive>> {
+/// The card in the phone's own reader, which no USB bus answers for.
+///
+/// A phone's card slot hangs from its MMC controller, so the kernel lists
+/// the card as `mmcblk0` and the like rather than under a USB bus. What
+/// keeps the phone's own storage from being taken for a card is the table
+/// of names: every partition the phone boots from is named there, and a
+/// disk one of those names hangs from is the phone, not a card.
+pub fn cards() -> Result<Vec<Drive>> {
+    disks_in(Path::new(SYS_BLOCK), on_card)
+}
+
+fn disks_in(listed: &Path, accept: fn(&Path) -> bool) -> Result<Vec<Drive>> {
     let mut found = Vec::new();
     for entry in fs::read_dir(listed).with_context(|| format!("read {}", listed.display()))? {
         let link = entry.with_context(|| format!("read {}", listed.display()))?.path();
         let Some(device) = present(fs::canonicalize(&link)).with_context(|| format!("follow {}", link.display()))? else { continue };
-        if !on_usb(&device) {
+        if !accept(&device) {
             continue;
         }
         // A card reader with no card in it is a disk of no size.
@@ -97,6 +109,31 @@ fn on_usb(device: &Path) -> bool {
             .is_some_and(|bus| !bus.is_empty() && bus.bytes().all(|b| b.is_ascii_digit())),
         _ => false,
     })
+}
+
+/// Whether a disk is a card in the phone's own slot: an MMC disk that no
+/// name in the phone's table hangs from.
+fn on_card(device: &Path) -> bool {
+    let Some(disk) = device.file_name().and_then(|n| n.to_str()) else { return false };
+    disk.starts_with("mmcblk") && !named_by_table(disk)
+}
+
+/// Whether any partition the phone's table names hangs from the disk `disk`.
+///
+/// A table entry is a link to a partition node, and a partition node's name
+/// begins with its disk's: `sdc70` hangs from `sdc`. A table that cannot be
+/// read answers yes, so that nothing is taken for a card and mounted when
+/// the phone itself cannot say what its own disks are.
+fn named_by_table(disk: &str) -> bool {
+    let Ok(entries) = fs::read_dir(BY_NAME) else { return true };
+    for entry in entries.flatten() {
+        let Ok(target) = fs::read_link(entry.path()) else { continue };
+        let Some(name) = target.file_name().and_then(|n| n.to_str()) else { continue };
+        if name.starts_with(disk) {
+            return true;
+        }
+    }
+    false
 }
 
 /// The size the kernel gives a disk or partition at `dir`, in 512-byte
@@ -170,7 +207,7 @@ mod tests {
         let usb = "platform/soc/a600000.ssusb/a600000.dwc3/xhci-hcd.0.auto/usb1";
         disk(&root, &format!("{usb}/1-1/1-1:1.0/host1/target1:0:0/1:0:0:0/block/sdg"), 60_437_492, &[("sdg2", 60_000_000), ("sdg1", 409_600)]);
         disk(&root, &format!("{usb}/1-2/1-2:1.0/host2/target2:0:0/2:0:0:0/block/sdh"), 0, &[]);
-        let found = drives_in(&root.join("block")).unwrap();
+        let found = disks_in(&root.join("block"), on_usb).unwrap();
         let sdg = Drive { disk: "sdg".into(), parts: vec![("sdg1".into(), 409_600 * 512), ("sdg2".into(), 60_000_000 * 512)] };
         assert_eq!(found, [sdg], "the phone's storage, a loop device and an empty card reader are left out");
         fs::remove_dir_all(&root).unwrap();
