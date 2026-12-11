@@ -362,7 +362,7 @@ impl App {
             return Vec::new();
         }
         self.state.card = card;
-        self.state.drive = Folder::new("");
+        self.state.card_folder = Folder::new("");
         self.refresh();
         // The backups listed change with the card, as they do with a drive.
         if self.screen() == Screen::Restore {

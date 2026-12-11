@@ -137,6 +137,9 @@ pub struct State {
     /// The card in the phone's own slot, as the runtime found it.
     pub card: Option<UsbDrive>,
     pub drive: Folder,
+    /// The folder of the card's page, kept apart from the drive's so that a
+    /// card and a drive plugged in together each remember their own.
+    pub card_folder: Folder,
     /// The entry the file page describes.
     pub file: Option<FileRow>,
     pub fastboot: Fastboot,
@@ -265,6 +268,7 @@ impl Default for State {
             usb_drive: None,
         card: None,
             drive: Folder::new(""),
+        card_folder: Folder::new(""),
             file: None,
             fastboot: Fastboot { running: false, link: UsbLink::Unplugged },
             erase: Erase::default(),
@@ -314,6 +318,7 @@ impl State {
             Screen::Files => &self.files,
             Screen::Choose(Place::Storage) => &self.storage,
             Screen::Choose(Place::UsbDrive) => &self.drive,
+            Screen::Choose(Place::Card) => &self.card_folder,
             other => unreachable!("{other:?} lists no folder"),
         }
     }
@@ -323,6 +328,7 @@ impl State {
             Screen::Files => &mut self.files,
             Screen::Choose(Place::Storage) => &mut self.storage,
             Screen::Choose(Place::UsbDrive) => &mut self.drive,
+            Screen::Choose(Place::Card) => &mut self.card_folder,
             other => unreachable!("{other:?} lists no folder"),
         }
     }
