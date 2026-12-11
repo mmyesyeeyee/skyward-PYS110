@@ -687,6 +687,7 @@ slot_detail = "{slot}, sistem güncellemesi {other} slotuna yüklenir"
 ways = "Yükleme yolları"
 choose_in_storage = "Dahili depolamadan paket veya imaj seçin"
 choose_on_usb_drive = "USB bellekten paket veya imaj seçin"
+choose_on_card = "Karttaki paketi veya imajı seçin"
 sideload = "Bilgisayarda adb sideload çalıştırın"
 what_with_second_system = "A/B tam OTA paketlerini, yükleme betiği içeren flashlanabilir zip'leri ve ikinci sistem paketlerini yükler; sparse biçimindekiler dahil bölüm imajlarını flashlar: boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super ve super içindeki mantıksal bölümlerin imajları ile dosyası bölümünün adını taşıyan diğer imajlar, örneğin modem.img. Sistem güncellemesi diğer slota yüklenir ve yeniden başlatmadan sonra o slot açılır; ikinci sistem data bölümüne yüklenir ve ona “Çift önyükleme” sayfasından geçilir. Dosya seçerken yalnızca klasörler ile .zip ve .img dosyaları listelenir."
 what = "A/B tam OTA paketlerini ve yükleme betiği içeren flashlanabilir zip'leri yükler; sparse biçimindekiler dahil bölüm imajlarını flashlar: boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super ve super içindeki mantıksal bölümlerin imajları ile dosyası bölümünün adını taşıyan diğer imajlar, örneğin modem.img. Sistem güncellemesi diğer slota yüklenir ve yeniden başlatmadan sonra o slot açılır. Dosya seçerken yalnızca klasörler ile .zip ve .img dosyaları listelenir."
@@ -699,6 +700,7 @@ flash_skyward_again_note = "Açıkken, sistem güncellemesinin veya flashlanabil
 from_computer = "Bilgisayardan yükle"
 from_storage = "Dahili depolamadan yükle"
 from_usb_drive = "USB bellekten yükle"
+from_card = "Karttan yükle"
 from_files = "Dosya yöneticisinden yükle"
 system_update = "Sistem güncellemesi yükle"
 security_update = "Güvenlik güncellemesi yükle"
@@ -707,6 +709,7 @@ rescue = "Rescue modu"
 [place]
 storage = "Dahili depolama"
 usb_drive = "USB bellek"
+card = "Kart"
 
 [installing]
 update_writing = "Adım 1/3: yeni sistem yazılıyor %{p}"
@@ -1378,3 +1381,8 @@ none = "Burada yüklenecek bir şey yok"
 no_usb_drive = "USB bellek yok"
 connect_usb_drive = "Dosyalarını burada görmek için OTG ile bir USB bellek bağlayın."
 usb_drive_format = "FAT32 veya exFAT olarak biçimlendirilmiş bir USB bellek kullanın. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "Bu kart okunamıyor"
+wanted = "Telefonun yuvasına bir kart takın"

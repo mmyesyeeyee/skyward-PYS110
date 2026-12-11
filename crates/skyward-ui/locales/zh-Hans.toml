@@ -682,6 +682,7 @@ slot_detail = "{slot}，系统更新将安装到槽位 {other}"
 ways = "安装方式"
 choose_in_storage = "选择内部存储中的更新包或镜像"
 choose_on_usb_drive = "选择 U 盘中的更新包或镜像"
+choose_on_card = "在 TF 卡上选择安装包或镜像"
 sideload = "在电脑上运行 adb sideload"
 what_with_second_system = "支持安装 A/B 完整更新包、带安装脚本的刷机包和第二系统的安装包，以及刷入分区镜像，包括 sparse 格式的镜像：boot、init_boot、vendor_boot、recovery、dtbo、vbmeta、super 和 super 中逻辑分区的镜像，其他镜像需以分区名称命名，例如 modem.img。系统更新将安装到另一个槽位，重启后从该槽位启动；第二系统安装在 data 分区中，可在「双系统」中切换。选择文件时仅列出文件夹以及 .zip、.img 文件。"
 what = "支持安装 A/B 完整更新包和带安装脚本的刷机包，以及刷入分区镜像，包括 sparse 格式的镜像：boot、init_boot、vendor_boot、recovery、dtbo、vbmeta、super 和 super 中逻辑分区的镜像，其他镜像需以分区名称命名，例如 modem.img。系统更新将安装到另一个槽位，重启后从该槽位启动。选择文件时仅列出文件夹以及 .zip、.img 文件。"
@@ -694,6 +695,7 @@ flash_skyward_again_note = "开启后，安装系统更新或刷机包时被覆�
 from_computer = "通过电脑安装"
 from_storage = "从内部存储安装"
 from_usb_drive = "从 U 盘安装"
+from_card = "从 TF 卡安装"
 from_files = "从文件管理安装"
 system_update = "安装系统更新"
 security_update = "安装安全更新"
@@ -702,6 +704,7 @@ rescue = "救援模式"
 [place]
 storage = "内部存储"
 usb_drive = "U 盘"
+card = "TF 卡"
 
 [installing]
 update_writing = "第 1 步，共 3 步：写入新系统 {p}%"
@@ -1371,3 +1374,8 @@ none = "暂无可安装的文件"
 no_usb_drive = "未连接 U 盘"
 connect_usb_drive = "通过 OTG 连接 U 盘后，将在此显示其中的文件。"
 usb_drive_format = "请使用 FAT32 或 exFAT 格式的 U 盘。{why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "TF 卡无法读取"
+wanted = "把 TF 卡插入卡槽"

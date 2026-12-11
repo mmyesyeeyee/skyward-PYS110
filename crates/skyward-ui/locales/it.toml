@@ -692,6 +692,7 @@ slot_detail = "{slot}, e un aggiornamento di sistema viene installato nello slot
 ways = "Metodi di installazione"
 choose_in_storage = "Scegli un pacchetto o un'immagine nella memoria interna"
 choose_on_usb_drive = "Scegli un pacchetto o un'immagine sull'unità USB"
+choose_on_card = "Scegli un pacchetto o un'immagine sulla scheda"
 sideload = "Esegui adb sideload sul computer"
 what_with_second_system = "Installa pacchetti OTA completi A/B, zip flashabili con script di installazione e pacchetti di secondi sistemi, e flasha immagini di partizione, anche in formato sparse: quelle di boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super e delle partizioni logiche in super, e ogni altra il cui file porta il nome della sua partizione, ad esempio modem.img. Un aggiornamento di sistema viene installato nell'altro slot, che si avvia dopo il riavvio; un secondo sistema viene installato nella partizione data, e vi si passa da “Dual boot”. Nella scelta del file compaiono solo cartelle e file .zip e .img."
 what = "Installa pacchetti OTA completi A/B e zip flashabili con script di installazione, e flasha immagini di partizione, anche in formato sparse: quelle di boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super e delle partizioni logiche in super, e ogni altra il cui file porta il nome della sua partizione, ad esempio modem.img. Un aggiornamento di sistema viene installato nell'altro slot, che si avvia dopo il riavvio. Nella scelta del file compaiono solo cartelle e file .zip e .img."
@@ -704,6 +705,7 @@ flash_skyward_again_note = "Se attivo, Skyward viene flashato di nuovo nelle par
 from_computer = "Installa da un computer"
 from_storage = "Installa dalla memoria interna"
 from_usb_drive = "Installa da un'unità USB"
+from_card = "Installa dalla scheda"
 from_files = "Installa da Gestione file"
 system_update = "Installa aggiornamento di sistema"
 security_update = "Installa aggiornamento di sicurezza"
@@ -712,6 +714,7 @@ rescue = "Modalità di soccorso"
 [place]
 storage = "Memoria interna"
 usb_drive = "Unità USB"
+card = "Scheda"
 
 [installing]
 update_writing = "Passaggio 1 di 3: scrittura del nuovo sistema {p}%"
@@ -1385,3 +1388,8 @@ none = "Qui non c'è nulla da installare"
 no_usb_drive = "Nessuna unità USB"
 connect_usb_drive = "Collega un'unità USB tramite OTG per vederne qui i file."
 usb_drive_format = "Usa un'unità USB formattata in FAT32 o exFAT. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "Questa scheda non può essere letta"
+wanted = "Inserisci una scheda nello slot"

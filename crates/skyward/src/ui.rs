@@ -38,7 +38,7 @@ use skyward_ui::app::{
     App, Asked, BackupAt, BackupEnd, BackupEntry, BackupRefusal, ClashChoice, Data, DownloadEnd, Effect, EraseStop, FileKind, FileOp,
     FileRow, FileTask, FsAction, FsRow, Have, Held, ItemEnd, ItemState, JobEnd, Keys, MountFailure, Part, PartKind, PartStop, Place,
     RenameRefused, Screen, Shot, SkywardEnd, SkywardStage, Target, UsbDrive, UsbLink, Wipe, DATA_OPENING, DATA_PARTITION, DOWNLOADS,
-    INSTALL_UNFINISHED, USB_DRIVE,
+    INSTALL_UNFINISHED, CARD_DRIVE, USB_DRIVE,
 };
 use skyward_ui::fmt::TimeZone;
 use skyward_ui::settings::Keeper;
@@ -404,6 +404,7 @@ fn in_place(place: Place, path: &str) -> PathBuf {
     let top = match place {
         Place::Storage => Path::new(skyward_crypto::data::SDCARD),
         Place::UsbDrive => Path::new(USB_DRIVE),
+        Place::Card => Path::new(CARD_DRIVE),
     };
     if path.is_empty() {
         top.to_path_buf()
@@ -602,15 +603,30 @@ struct Plugged {
 /// `seen` is a drive found by the look before that is not shown yet. What
 /// the pages are told comes back when it changed.
 fn look_for_drive(plugged: &mut Option<Plugged>, seen: &mut Option<String>) -> Result<Option<Option<UsbDrive>>> {
-    let found = usb::drives()?.into_iter().find(Drive::ready);
+    look_for(usb::drives, USB_DRIVE, "USB drive", plugged, seen)
+}
+
+/// The card in the phone's own slot, found and shown the way the drive is.
+fn look_for_card(plugged: &mut Option<Plugged>, seen: &mut Option<String>) -> Result<Option<Option<UsbDrive>>> {
+    look_for(usb::cards, CARD_DRIVE, "card", plugged, seen)
+}
+
+fn look_for(
+    finder: fn() -> Result<Vec<Drive>>,
+    at: &str,
+    what: &str,
+    plugged: &mut Option<Plugged>,
+    seen: &mut Option<String>,
+) -> Result<Option<Option<UsbDrive>>> {
+    let found = finder()?.into_iter().find(Drive::ready);
     if let Some(p) = plugged {
         if found.is_some_and(|d| d.disk == p.drive.disk) {
             return Ok(None);
         }
         if p.shown.is_ok() {
-            skyward_block::mount::umount_detach(Path::new(USB_DRIVE))?;
+            skyward_block::mount::umount_detach(Path::new(at))?;
         }
-        skyward_sys::kmsg(&format!("USB drive {} is gone", p.drive.disk))?;
+        skyward_sys::kmsg(&format!("{what} {} is gone", p.drive.disk))?;
         *plugged = None;
         *seen = None;
         return Ok(Some(None));
@@ -623,13 +639,13 @@ fn look_for_drive(plugged: &mut Option<Plugged>, seen: &mut Option<String>) -> R
         *seen = Some(drive.disk.clone());
         return Ok(None);
     }
-    let shown = match usb::mount(&drive, Path::new(USB_DRIVE)) {
+    let shown = match usb::mount(&drive, Path::new(at)) {
         Ok((part, filesystem)) => {
-            skyward_sys::kmsg(&format!("USB drive {part} shown at {USB_DRIVE} as {filesystem}"))?;
+            skyward_sys::kmsg(&format!("{what} {part} shown at {at} as {filesystem}"))?;
             Ok(())
         }
         Err(e) => {
-            skyward_sys::kmsg(&format!("USB drive {} not shown: {e:#}", drive.disk))?;
+            skyward_sys::kmsg(&format!("{what} {} not shown: {e:#}", drive.disk))?;
             Err(format!("{e:#}"))
         }
     };
@@ -883,6 +899,8 @@ enum Incoming {
     Input(Event),
     Asked(Request),
     Drive(Option<UsbDrive>),
+    /// The card in the phone's own slot put in or taken out.
+    Card(Option<UsbDrive>),
 }
 
 /// What a request on the recovery socket comes to. adbd asks for fastboot
@@ -1038,39 +1056,7 @@ fn read_mounts(services: &[Service]) -> Result<Vec<skyward_ui::app::MountRow>> {
             holders: using.into_iter().collect(),
         });
     }
-    // The cards that are not the phone's own. A phone with a card slot has
-    // partitions the phone's table never names: the kernel says which block
-    // devices can be taken out, and those are the ones listed here.
-    let table = fs::read_to_string("/proc/mounts").unwrap_or_default();
-    for drive in usb::cards().unwrap_or_default() {
-        let name = drive.disk.clone();
-        let device = Path::new("/dev/block").join(&name);
-        let point = card_point(&name);
-        let mounted = table.lines().any(|line| {
-            let mut words = line.split_whitespace();
-            words.next();
-            words.next() == Some(point.to_str().unwrap_or_default())
-        });
-        let mut using = BTreeSet::new();
-        if mounted
-            && let Ok(number) = skyward_block::devnum(&device)
-        {
-            using.extend(holders.get(&number).into_iter().flatten().cloned());
-        }
-        rows.push(MountRow {
-            base: name,
-            point: point.display().to_string(),
-            mounted,
-            holders: using.into_iter().collect(),
-        });
-    }
     Ok(rows)
-}
-
-/// Where a card's partition is mounted: under `/mnt`, as the page's other
-/// partitions are.
-fn card_point(name: &str) -> PathBuf {
-    Path::new("/mnt").join(name)
 }
 
 /// What the phone's boot control holds of the slots, or why it cannot be
@@ -1328,6 +1314,10 @@ struct Pages<'a> {
     /// The USB drive plugged in, looked for each second.
     plugged: Option<Plugged>,
     seen: Option<String>,
+    /// The card in the phone's own slot, watched as the drive is.
+    card_plugged: Option<Plugged>,
+    card_seen: Option<String>,
+    card_at: Instant,
     drive_at: Instant,
 }
 
@@ -1596,6 +1586,9 @@ impl<'a> Pages<'a> {
             shell: None,
             plugged: None,
             seen: None,
+            card_plugged: None,
+            card_seen: None,
+            card_at: Instant::now(),
             drive_at: Instant::now(),
         })
     }
@@ -1765,6 +1758,11 @@ impl<'a> Pages<'a> {
             drive_told = look_for_drive(&mut self.plugged, &mut self.seen)?;
             self.drive_at = Instant::now();
         }
+        let mut card_told = None;
+        if self.card_at.elapsed().as_secs() >= 1 {
+            card_told = look_for_card(&mut self.card_plugged, &mut self.card_seen)?;
+            self.card_at = Instant::now();
+        }
         self.installer_told(now)?;
         self.eraser_told(now)?;
         self.files_told(now)?;
@@ -1779,7 +1777,7 @@ impl<'a> Pages<'a> {
         self.skyward_told(now)?;
         self.decrypt_told(now)?;
         self.shell_told()?;
-        self.take_in(drive_told, now)?;
+        self.take_in(drive_told, card_told, now)?;
         self.offer_storage(now)
     }
 
@@ -2614,7 +2612,7 @@ impl Pages<'_> {
     /// the recovery socket, each answered as the recovery stands when its
     /// turn comes, and touches and keys. What the pages ask for is done in
     /// the order they ask.
-    fn take_in(&mut self, drive_told: Option<Option<UsbDrive>>, now: u64) -> Result<()> {
+    fn take_in(&mut self, drive_told: Option<Option<UsbDrive>>, card_told: Option<Option<UsbDrive>>, now: u64) -> Result<()> {
         let requests = match &self.control {
             Some(c) => c.requests()?,
             None => Vec::new(),
@@ -2624,12 +2622,14 @@ impl Pages<'_> {
             .take()
             .into_iter()
             .chain(drive_told.map(Incoming::Drive))
+            .chain(card_told.map(Incoming::Card))
             .chain(requests.into_iter().map(Incoming::Asked))
             .chain(self.inputs.read()?.into_iter().map(Incoming::Input));
         for came in incoming {
             let effects = match came {
                 Incoming::Arrived => self.app.arrive(),
                 Incoming::Drive(drive) => self.app.set_usb_drive(drive),
+                Incoming::Card(card) => self.app.set_card(card),
                 Incoming::Asked(asked) => {
                     skyward_sys::kmsg(&format!("asked on the recovery socket: {asked:?}"))?;
                     answer(asked, self.fastboot)
@@ -2849,28 +2849,15 @@ impl Pages<'_> {
             // A partition that will not mount, or is in use, is the
             // page's to report; the recovery carries on.
             Effect::Mount(base) => {
-                // A card is not in the phone's table, so it is mounted by
-                // its device rather than by the table's place for it.
-                let result = match usb::cards().unwrap_or_default().into_iter().find(|drive| drive.disk == base) {
-                    Some(drive) => usb::mount(&drive, &card_point(&base)).map(|_| ()),
-                    None => {
-                        let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
-                        skyward_vab::mount_one(slot, &base).map(|_| ())
-                    }
-                };
-                if let Err(e) = result {
+                let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+                if let Err(e) = skyward_vab::mount_one(slot, &base) {
                     self.app.mount_failed(MountFailure { mounting: true, base, detail: format!("{e:#}") });
                 }
                 self.app.set_mounts(self.mounts());
             }
             Effect::Unmount(base) => {
-                let result = if usb::cards().unwrap_or_default().iter().any(|drive| drive.disk == base) {
-                    skyward_block::mount::umount(&card_point(&base))
-                } else {
-                    let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
-                    skyward_vab::unmount_one(slot, &base)
-                };
-                if let Err(e) = result {
+                let slot = skyward_vab::current_slot()?.context("not an A/B phone")?;
+                if let Err(e) = skyward_vab::unmount_one(slot, &base) {
                     self.app.mount_failed(MountFailure { mounting: false, base, detail: format!("{e:#}") });
                 }
                 self.app.set_mounts(self.mounts());

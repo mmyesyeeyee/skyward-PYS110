@@ -19,6 +19,9 @@ const PARTS: [&str; 5] = ["boot", "system", "data", "media", "modem"];
 /// Where a backup goes, by name.
 const STORAGE: &str = "storage";
 const USB_DRIVE: &str = "usb_drive";
+/// A card is never chosen as a backup's place; the name is here for the
+/// settings file to be able to hold one.
+const CARD: &str = "card";
 /// The logs exported, and where they go, by name, in the order of the page
 /// that exports them.
 const LOGS: [&str; 2] = ["recovery", "kernel"];
@@ -140,6 +143,7 @@ impl Settings {
                 to: match state.backup_to {
                     Place::Storage => STORAGE,
                     Place::UsbDrive => USB_DRIVE,
+                    Place::Card => CARD,
                 }
                 .to_string(),
                 compress: state.compress,

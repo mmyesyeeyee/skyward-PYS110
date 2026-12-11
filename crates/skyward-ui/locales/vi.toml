@@ -687,6 +687,7 @@ slot_detail = "{slot}, bản cập nhật hệ thống sẽ cài vào khe {other
 ways = "Cách cài"
 choose_in_storage = "Chọn gói hoặc ảnh trong bộ nhớ trong"
 choose_on_usb_drive = "Chọn gói hoặc ảnh trên ổ USB"
+choose_on_card = "Chọn gói hoặc ảnh trên thẻ"
 sideload = "Chạy adb sideload trên máy tính"
 what_with_second_system = "Cài gói OTA đầy đủ A/B, gói zip flash có tập lệnh cài và gói của hệ thống thứ hai, đồng thời flash ảnh phân vùng, kể cả ảnh ở định dạng sparse: ảnh boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super và các phân vùng logic trong super, cùng những ảnh khác có tệp đặt theo tên phân vùng, ví dụ modem.img. Bản cập nhật hệ thống được cài vào khe còn lại, khe này sẽ chạy sau khi khởi động lại; hệ thống thứ hai được cài vào phân vùng data, và mục Khởi động kép dùng để chuyển sang hệ thống đó. Khi chọn tệp, danh sách chỉ hiện thư mục cùng các tệp .zip và .img."
 what = "Cài gói OTA đầy đủ A/B và gói zip flash có tập lệnh cài, đồng thời flash ảnh phân vùng, kể cả ảnh ở định dạng sparse: ảnh boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super và các phân vùng logic trong super, cùng những ảnh khác có tệp đặt theo tên phân vùng, ví dụ modem.img. Bản cập nhật hệ thống được cài vào khe còn lại, khe này sẽ chạy sau khi khởi động lại. Khi chọn tệp, danh sách chỉ hiện thư mục cùng các tệp .zip và .img."
@@ -699,6 +700,7 @@ flash_skyward_again_note = "Khi bật, Skyward được ghi lại vào các phâ
 from_computer = "Cài từ máy tính"
 from_storage = "Cài từ bộ nhớ trong"
 from_usb_drive = "Cài từ ổ USB"
+from_card = "Cài từ thẻ"
 from_files = "Cài từ Quản lý tệp"
 system_update = "Cài bản cập nhật hệ thống"
 security_update = "Cài bản cập nhật bảo mật"
@@ -707,6 +709,7 @@ rescue = "Chế độ cứu hộ"
 [place]
 storage = "Bộ nhớ trong"
 usb_drive = "Ổ USB"
+card = "Thẻ"
 
 [installing]
 update_writing = "Bước 1/3: ghi hệ thống mới {p}%"
@@ -1378,3 +1381,8 @@ none = "Không có gì để cài ở đây"
 no_usb_drive = "Không có ổ USB"
 connect_usb_drive = "Kết nối ổ USB qua OTG để xem các tệp của nó tại đây."
 usb_drive_format = "Hãy dùng ổ USB định dạng FAT32 hoặc exFAT. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "Không đọc được thẻ này"
+wanted = "Hãy lắp thẻ vào khe"

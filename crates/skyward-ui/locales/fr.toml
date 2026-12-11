@@ -692,6 +692,7 @@ slot_detail = "{slot}, et une mise à jour du système s’installe dans le slot
 ways = "Méthodes d’installation"
 choose_in_storage = "Choisir un package ou une image dans le stockage interne"
 choose_on_usb_drive = "Choisir un package ou une image sur la clé USB"
+choose_on_card = "Choisir un paquet ou une image sur la carte"
 sideload = "Exécuter adb sideload sur l’ordinateur"
 what_with_second_system = "Installe les packages OTA complets A/B, les zip flashables munis d’un script d’installation et les packages de seconds systèmes, et flashe les images de partition, y compris au format sparse. Sont reconnues celles de boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super et des partitions logiques de super, ainsi que toute autre dont le fichier porte le nom de sa partition, par exemple modem.img. Une mise à jour du système s’installe dans l’autre slot, qui démarre après un redémarrage\u00A0; un second système s’installe dans la partition data, et «\u00A0Dual boot\u00A0» permet de basculer vers lui. Le choix d’un fichier ne liste que les dossiers et les fichiers .zip et .img."
 what = "Installe les packages OTA complets A/B et les zip flashables munis d’un script d’installation, et flashe les images de partition, y compris au format sparse. Sont reconnues celles de boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super et des partitions logiques de super, ainsi que toute autre dont le fichier porte le nom de sa partition, par exemple modem.img. Une mise à jour du système s’installe dans l’autre slot, qui démarre après un redémarrage. Le choix d’un fichier ne liste que les dossiers et les fichiers .zip et .img."
@@ -704,6 +705,7 @@ flash_skyward_again_note = "Si cette option est activée, Skyward est reflashé 
 from_computer = "Installer depuis un ordinateur"
 from_storage = "Installer depuis le stockage interne"
 from_usb_drive = "Installer depuis une clé USB"
+from_card = "Installer depuis la carte"
 from_files = "Installer depuis Fichiers"
 system_update = "Installer une mise à jour du système"
 security_update = "Installer une mise à jour de sécurité"
@@ -712,6 +714,7 @@ rescue = "Mode de secours"
 [place]
 storage = "Stockage interne"
 usb_drive = "Clé USB"
+card = "Carte"
 
 [installing]
 update_writing = "Étape 1/3\u00A0: écriture du nouveau système {p}\u00A0%"
@@ -1385,3 +1388,8 @@ none = "Rien à installer ici"
 no_usb_drive = "Aucune clé USB"
 connect_usb_drive = "Connectez une clé USB via OTG pour voir ses fichiers ici."
 usb_drive_format = "Utilisez une clé USB formatée en FAT32 ou exFAT. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "Cette carte est illisible"
+wanted = "Insérez une carte dans le logement"

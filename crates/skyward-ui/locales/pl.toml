@@ -697,6 +697,7 @@ slot_detail = "{slot}, a aktualizacja systemu instaluje się w slocie {other}"
 ways = "Sposoby instalacji"
 choose_in_storage = "Wybierz paczkę lub obraz z pamięci wewnętrznej"
 choose_on_usb_drive = "Wybierz paczkę lub obraz z dysku USB"
+choose_on_card = "Wybierz pakiet lub obraz na karcie"
 sideload = "Uruchom adb sideload na komputerze"
 what_with_second_system = "Instaluje pełne paczki OTA A/B, flashowalne zipy ze skryptem instalacyjnym i paczki drugiego systemu oraz flashuje obrazy partycji, także w formacie sparse: boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super i partycji logicznych w super, a każdy inny, gdy jego plik nosi nazwę swojej partycji, na przykład modem.img. Aktualizacja systemu instaluje się w drugim slocie, który uruchamia się po restarcie; drugi system instaluje się na partycji data, a przełącza się na niego strona „Dual boot”. Przy wyborze pliku widoczne są tylko foldery oraz pliki .zip i .img."
 what = "Instaluje pełne paczki OTA A/B i flashowalne zipy ze skryptem instalacyjnym oraz flashuje obrazy partycji, także w formacie sparse: boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super i partycji logicznych w super, a każdy inny, gdy jego plik nosi nazwę swojej partycji, na przykład modem.img. Aktualizacja systemu instaluje się w drugim slocie, który uruchamia się po restarcie. Przy wyborze pliku widoczne są tylko foldery oraz pliki .zip i .img."
@@ -709,6 +710,7 @@ flash_skyward_again_note = "Gdy włączone, Skyward wraca na partycje recovery n
 from_computer = "Instalacja z komputera"
 from_storage = "Instalacja z pamięci"
 from_usb_drive = "Instalacja z dysku USB"
+from_card = "Zainstaluj z karty"
 from_files = "Instalacja pliku"
 system_update = "Aktualizacja systemu"
 security_update = "Aktualizacja zabezpieczeń"
@@ -717,6 +719,7 @@ rescue = "Tryb ratunkowy"
 [place]
 storage = "Pamięć wewnętrzna"
 usb_drive = "Dysk USB"
+card = "Karta"
 
 [installing]
 update_writing = "Krok 1 z 3: zapisywanie nowego systemu {p}%"
@@ -1392,3 +1395,8 @@ none = "Brak plików do instalacji"
 no_usb_drive = "Brak dysku USB"
 connect_usb_drive = "Podłącz dysk USB przez OTG, aby zobaczyć tutaj jego pliki."
 usb_drive_format = "Użyj dysku USB sformatowanego jako FAT32 lub exFAT. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "Nie można odczytać tej karty"
+wanted = "Włóż kartę do gniazda"

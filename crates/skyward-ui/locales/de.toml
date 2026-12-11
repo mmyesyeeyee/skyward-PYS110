@@ -687,6 +687,7 @@ slot_detail = "{slot}, ein Systemupdate wird in Slot {other} installiert"
 ways = "Installationsarten"
 choose_in_storage = "Paket oder Image im internen Speicher wählen"
 choose_on_usb_drive = "Paket oder Image auf dem USB-Stick wählen"
+choose_on_card = "Ein Paket oder Image auf der Karte wählen"
 sideload = "adb sideload auf dem Computer ausführen"
 what_with_second_system = "Installiert vollständige A/B-OTA-Pakete, flashbare Zips mit Installationsskript und Pakete von Zweitsystemen und flasht Partitions-Images, auch im Sparse-Format: für boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super und die logischen Partitionen in super sowie jedes andere, dessen Datei wie ihre Partition heißt, etwa modem.img. Ein Systemupdate wird in den anderen Slot installiert, der nach einem Neustart startet; ein Zweitsystem wird in die data-Partition installiert, und unter „Dual-Boot“ wechselst du zu ihm. Bei der Dateiauswahl erscheinen nur Ordner sowie .zip- und .img-Dateien."
 what = "Installiert vollständige A/B-OTA-Pakete und flashbare Zips mit Installationsskript und flasht Partitions-Images, auch im Sparse-Format: für boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super und die logischen Partitionen in super sowie jedes andere, dessen Datei wie ihre Partition heißt, etwa modem.img. Ein Systemupdate wird in den anderen Slot installiert, der nach einem Neustart startet. Bei der Dateiauswahl erscheinen nur Ordner sowie .zip- und .img-Dateien."
@@ -699,6 +700,7 @@ flash_skyward_again_note = "Wenn aktiviert, kommt Skyward zurück in die recover
 from_computer = "Vom Computer installieren"
 from_storage = "Aus internem Speicher installieren"
 from_usb_drive = "Vom USB-Stick installieren"
+from_card = "Von der Karte installieren"
 from_files = "Aus dem Dateimanager installieren"
 system_update = "Systemupdate installieren"
 security_update = "Sicherheitsupdate installieren"
@@ -707,6 +709,7 @@ rescue = "Rettungsmodus"
 [place]
 storage = "Interner Speicher"
 usb_drive = "USB-Stick"
+card = "Speicherkarte"
 
 [installing]
 update_writing = "Schritt 1 von 3: Neues System wird geschrieben {p} %"
@@ -1378,3 +1381,8 @@ none = "Hier gibt es nichts zu installieren"
 no_usb_drive = "Kein USB-Stick"
 connect_usb_drive = "Schließe einen USB-Stick über OTG an, um seine Dateien hier zu sehen."
 usb_drive_format = "Nutze einen USB-Stick, der mit FAT32 oder exFAT formatiert ist. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "Diese Karte kann nicht gelesen werden"
+wanted = "Stecke eine Karte in den Steckplatz"

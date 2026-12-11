@@ -682,6 +682,7 @@ slot_detail = "{slot}、システムアップデートはスロット {other} �
 ways = "インストール方法"
 choose_in_storage = "内部ストレージのパッケージまたはイメージを選択"
 choose_on_usb_drive = "USB ドライブのパッケージまたはイメージを選択"
+choose_on_card = "カード上のパッケージまたはイメージを選択"
 sideload = "パソコンで adb sideload を実行"
 what_with_second_system = "A/B フル OTA パッケージ、インストールスクリプト付きのフラッシュ用 zip、セカンドシステムのパッケージをインストールでき、パーティションイメージをフラッシュできます。sparse 形式にも対応しており、boot、init_boot、vendor_boot、recovery、dtbo、vbmeta、super と super 内の論理パーティションのイメージのほか、ファイル名がパーティション名と同じイメージ（例: modem.img）も扱えます。システムアップデートはもう一方のスロットにインストールされ、再起動後にそのスロットから起動します。セカンドシステムは data パーティションにインストールされ、「デュアルブート」で切り替えられます。ファイルの選択時には、フォルダと .zip、.img ファイルのみが表示されます。"
 what = "A/B フル OTA パッケージとインストールスクリプト付きのフラッシュ用 zip をインストールでき、パーティションイメージをフラッシュできます。sparse 形式にも対応しており、boot、init_boot、vendor_boot、recovery、dtbo、vbmeta、super と super 内の論理パーティションのイメージのほか、ファイル名がパーティション名と同じイメージ（例: modem.img）も扱えます。システムアップデートはもう一方のスロットにインストールされ、再起動後にそのスロットから起動します。ファイルの選択時には、フォルダと .zip、.img ファイルのみが表示されます。"
@@ -694,6 +695,7 @@ flash_skyward_again_note = "オンにすると、システムアップデート�
 from_computer = "パソコンからインストール"
 from_storage = "内部ストレージからインストール"
 from_usb_drive = "USB ドライブからインストール"
+from_card = "カードからインストール"
 from_files = "ファイルマネージャーからインストール"
 system_update = "システムアップデートをインストール"
 security_update = "セキュリティアップデートをインストール"
@@ -702,6 +704,7 @@ rescue = "レスキューモード"
 [place]
 storage = "内部ストレージ"
 usb_drive = "USB ドライブ"
+card = "カード"
 
 [installing]
 update_writing = "ステップ 1/3：新しいシステムを書き込み中 {p}%"
@@ -1371,3 +1374,8 @@ none = "インストールできるファイルなし"
 no_usb_drive = "USB ドライブなし"
 connect_usb_drive = "OTG で USB ドライブを接続すると、ここにファイルが表示されます。"
 usb_drive_format = "FAT32 または exFAT でフォーマットした USB ドライブを使用してください。{why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "このカードを読み取れません"
+wanted = "カードをスロットに挿入してください"

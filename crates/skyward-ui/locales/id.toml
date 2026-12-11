@@ -682,6 +682,7 @@ slot_detail = "{slot}, dan update sistem diinstal ke slot {other}"
 ways = "Cara menginstal"
 choose_in_storage = "Pilih paket atau image di penyimpanan internal"
 choose_on_usb_drive = "Pilih paket atau image di drive USB"
+choose_on_card = "Pilih paket atau image di kartu"
 sideload = "Jalankan adb sideload di komputer"
 what_with_second_system = "Menginstal paket OTA lengkap A/B, zip flashable yang berisi skrip instalasi, dan paket sistem kedua, serta mem-flash image partisi, termasuk yang berformat sparse: image boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super, dan partisi logis di super, serta image lain yang filenya dinamai sesuai partisinya, misalnya modem.img. Update sistem diinstal ke slot lainnya, yang booting setelah mulai ulang; sistem kedua diinstal ke partisi data, dan Dual boot digunakan untuk beralih ke sistem itu. Saat memilih file, hanya folder serta file .zip dan .img yang ditampilkan."
 what = "Menginstal paket OTA lengkap A/B dan zip flashable yang berisi skrip instalasi, serta mem-flash image partisi, termasuk yang berformat sparse: image boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super, dan partisi logis di super, serta image lain yang filenya dinamai sesuai partisinya, misalnya modem.img. Update sistem diinstal ke slot lainnya, yang booting setelah mulai ulang. Saat memilih file, hanya folder serta file .zip dan .img yang ditampilkan."
@@ -694,6 +695,7 @@ flash_skyward_again_note = "Jika aktif, Skyward di-flash kembali ke partisi reco
 from_computer = "Instal dari komputer"
 from_storage = "Instal dari penyimpanan internal"
 from_usb_drive = "Instal dari drive USB"
+from_card = "Pasang dari kartu"
 from_files = "Instal dari Pengelola file"
 system_update = "Instal update sistem"
 security_update = "Instal update keamanan"
@@ -702,6 +704,7 @@ rescue = "Mode rescue"
 [place]
 storage = "Penyimpanan internal"
 usb_drive = "Drive USB"
+card = "Kartu"
 
 [installing]
 update_writing = "Langkah 1 dari 3: menulis sistem baru {p}%"
@@ -1371,3 +1374,8 @@ none = "Tidak ada yang dapat diinstal di sini"
 no_usb_drive = "Tidak ada drive USB"
 connect_usb_drive = "Hubungkan drive USB melalui OTG untuk melihat filenya di sini."
 usb_drive_format = "Gunakan drive USB berformat FAT32 atau exFAT. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "Kartu ini tidak dapat dibaca"
+wanted = "Masukkan kartu ke slot ponsel"

@@ -11,6 +11,14 @@ pub const USB_DRIVE: &str = "/mnt/usb";
 pub const USB_DRIVE_UNREADABLE: Text = texts::usb_drive::UNREADABLE;
 pub const USB_DRIVE_WANTED: Text = texts::usb_drive::WANTED;
 
+/// Where the card in the phone's own slot is shown.
+pub const CARD_DRIVE: &str = "/mnt/card";
+
+/// What a card that cannot be read is said to be, and what is asked for
+/// while none is in.
+pub const CARD_UNREADABLE: Text = texts::card::UNREADABLE;
+pub const CARD_WANTED: Text = texts::card::WANTED;
+
 /// Where a file to install is chosen from, and where backups go and are
 /// found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,6 +28,8 @@ pub enum Place {
     /// A USB drive plugged into the port, which the runtime shows read
     /// only.
     UsbDrive,
+    /// The card in the phone's own slot, shown read only as the drive is.
+    Card,
 }
 
 /// The USB drive plugged in, as the runtime found it.
@@ -323,6 +333,33 @@ impl App {
             _ => {}
         }
         let page = Screen::Choose(Place::UsbDrive);
+        if self.screen() != page {
+            return Vec::new();
+        }
+        *self.top_mut() = (page, 0.0, Focus::Unset);
+        self.fling = None;
+        self.bounce = None;
+        self.seek = None;
+        self.pull = 0.0;
+        self.snap = true;
+        self.arrive_at(page)
+    }
+
+    /// The runtime found the card in or out, shown or not. Another card, or
+    /// none, starts its folders over from the top, and one shown while its
+    /// page is up is read at once.
+    ///
+    /// A card is read from rather than written to: what is backed up goes to
+    /// internal storage or to a drive, so the backups listed do not change
+    /// with the card.
+    pub fn set_card(&mut self, card: Option<UsbDrive>) -> Vec<Effect> {
+        if card == self.state.card {
+            return Vec::new();
+        }
+        self.state.card = card;
+        self.state.drive = Folder::new("");
+        self.refresh();
+        let page = Screen::Choose(Place::Card);
         if self.screen() != page {
             return Vec::new();
         }

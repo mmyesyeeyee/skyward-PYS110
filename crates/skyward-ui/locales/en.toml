@@ -778,6 +778,7 @@ slot_detail = "{slot}, and a system update installs to slot {other}"
 ways = "Ways to install"
 choose_in_storage = "Choose a package or image in internal storage"
 choose_on_usb_drive = "Choose a package or image on the USB drive"
+choose_on_card = "Choose a package or image on the card"
 sideload = "Run adb sideload on the computer"
 what_with_second_system = "Installs A/B full OTA packages, flashable zips with an install script and second systems' packages, and flashes partition images, sparse ones included: those of boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super and the logical partitions in super, and any other named after its partition, such as modem.img. A system update installs to the other slot, which starts after a reboot; a second system installs into the data partition, and Dual boot switches to it. Choosing a file lists only folders and .zip and .img files."
 what = "Installs A/B full OTA packages and flashable zips with an install script, and flashes partition images, sparse ones included: those of boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super and the logical partitions in super, and any other named after its partition, such as modem.img. A system update installs to the other slot, which starts after a reboot. Choosing a file lists only folders and .zip and .img files."
@@ -792,6 +793,7 @@ flash_skyward_again_note = "When on, Skyward goes back into the recovery partiti
 from_computer = "Install from a computer"
 from_storage = "Install from internal storage"
 from_usb_drive = "Install from a USB drive"
+from_card = "Install from the card"
 from_files = "Install from File manager"
 system_update = "Install a system update"
 security_update = "Install a security update"
@@ -801,6 +803,7 @@ rescue = "Rescue mode"
 [place]
 storage = "Internal storage"
 usb_drive = "USB drive"
+card = "Card"
 
 # The page that installs a package, step by step.
 [installing]
@@ -1544,3 +1547,8 @@ none = "Nothing here to install"
 no_usb_drive = "No USB drive"
 connect_usb_drive = "Connect a USB drive through OTG to see its files here."
 usb_drive_format = "Use a USB drive formatted as FAT32 or exFAT. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "This card can't be read"
+wanted = "Put a card in the phone's slot"

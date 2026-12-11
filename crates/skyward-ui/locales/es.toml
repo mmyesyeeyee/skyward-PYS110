@@ -692,6 +692,7 @@ slot_detail = "{slot}, y una actualización del sistema se instala en la ranura 
 ways = "Formas de instalar"
 choose_in_storage = "Elegir paquete o imagen del almacenamiento interno"
 choose_on_usb_drive = "Elegir paquete o imagen de la unidad USB"
+choose_on_card = "Elige un paquete o una imagen en la tarjeta"
 sideload = "Ejecutar adb sideload en la computadora"
 what_with_second_system = "Instala paquetes OTA completos A/B, zips flasheables con script de instalación y paquetes de segundos sistemas, y flashea imágenes de partición, también en formato sparse: las de boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super y las particiones lógicas de super, y cualquier otra cuyo archivo lleve el nombre de su partición, como modem.img. Una actualización del sistema se instala en la otra ranura, que arranca tras reiniciar; un segundo sistema se instala en la partición data, y Arranque dual cambia a él. Al elegir un archivo solo aparecen carpetas y archivos .zip e .img."
 what = "Instala paquetes OTA completos A/B y zips flasheables con script de instalación, y flashea imágenes de partición, también en formato sparse: las de boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super y las particiones lógicas de super, y cualquier otra cuyo archivo lleve el nombre de su partición, como modem.img. Una actualización del sistema se instala en la otra ranura, que arranca tras reiniciar. Al elegir un archivo solo aparecen carpetas y archivos .zip e .img."
@@ -704,6 +705,7 @@ flash_skyward_again_note = "Si está activado, Skyward vuelve a las particiones 
 from_computer = "Instalar desde una computadora"
 from_storage = "Instalar desde almacenamiento interno"
 from_usb_drive = "Instalar desde una unidad USB"
+from_card = "Instalar desde la tarjeta"
 from_files = "Instalar desde Archivos"
 system_update = "Instalar actualización del sistema"
 security_update = "Instalar actualización de seguridad"
@@ -712,6 +714,7 @@ rescue = "Modo de rescate"
 [place]
 storage = "Almacenamiento interno"
 usb_drive = "Unidad USB"
+card = "Tarjeta"
 
 [installing]
 update_writing = "Paso 1 de 3: escribiendo el nuevo sistema {p}%"
@@ -1385,3 +1388,8 @@ none = "Aquí no hay nada que instalar"
 no_usb_drive = "Sin unidad USB"
 connect_usb_drive = "Conecta una unidad USB por OTG para ver aquí sus archivos."
 usb_drive_format = "Usa una unidad USB con formato FAT32 o exFAT. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "Esta tarjeta no se puede leer"
+wanted = "Inserta una tarjeta en la ranura"

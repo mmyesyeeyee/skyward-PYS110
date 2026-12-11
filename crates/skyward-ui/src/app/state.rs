@@ -134,6 +134,8 @@ pub struct State {
     /// folder of it a file to install is chosen in, its path from the top
     /// of the drive.
     pub usb_drive: Option<UsbDrive>,
+    /// The card in the phone's own slot, as the runtime found it.
+    pub card: Option<UsbDrive>,
     pub drive: Folder,
     /// The entry the file page describes.
     pub file: Option<FileRow>,
@@ -261,6 +263,7 @@ impl Default for State {
             files: Folder::new("/"),
             storage: Folder::new(""),
             usb_drive: None,
+        card: None,
             drive: Folder::new(""),
             file: None,
             fastboot: Fastboot { running: false, link: UsbLink::Unplugged },
@@ -330,6 +333,7 @@ impl State {
         match place {
             Place::Storage => self.data.storage_open(),
             Place::UsbDrive => self.usb_drive == Some(UsbDrive::Shown),
+            Place::Card => self.card == Some(UsbDrive::Shown),
         }
     }
 

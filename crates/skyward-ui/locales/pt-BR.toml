@@ -692,6 +692,7 @@ slot_detail = "{slot}, e uma atualização do sistema é instalada no slot {othe
 ways = "Formas de instalar"
 choose_in_storage = "Escolher pacote ou imagem no armazenamento interno"
 choose_on_usb_drive = "Escolher pacote ou imagem no drive USB"
+choose_on_card = "Escolha um pacote ou uma imagem no cartão"
 sideload = "Executar adb sideload no computador"
 what_with_second_system = "Instala pacotes OTA completos A/B, zips flasháveis com script de instalação e pacotes de segundos sistemas, e flasha imagens de partição, inclusive no formato sparse: as de boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super e das partições lógicas na super, e qualquer outra cujo arquivo tenha o nome da partição, como modem.img. Uma atualização do sistema é instalada no outro slot, que inicia após reiniciar; um segundo sistema é instalado na partição data, e o “Dual boot” troca para ele. Ao escolher um arquivo, só aparecem pastas e arquivos .zip e .img."
 what = "Instala pacotes OTA completos A/B e zips flasháveis com script de instalação, e flasha imagens de partição, inclusive no formato sparse: as de boot, init_boot, vendor_boot, recovery, dtbo, vbmeta, super e das partições lógicas na super, e qualquer outra cujo arquivo tenha o nome da partição, como modem.img. Uma atualização do sistema é instalada no outro slot, que inicia após reiniciar. Ao escolher um arquivo, só aparecem pastas e arquivos .zip e .img."
@@ -704,6 +705,7 @@ flash_skyward_again_note = "Quando ativado, o Skyward volta para as partições 
 from_computer = "Instalar pelo computador"
 from_storage = "Instalar do armazenamento interno"
 from_usb_drive = "Instalar de um drive USB"
+from_card = "Instalar do cartão"
 from_files = "Instalar pelo Gerenciador de arquivos"
 system_update = "Instalar atualização do sistema"
 security_update = "Instalar atualização de segurança"
@@ -712,6 +714,7 @@ rescue = "Modo de resgate"
 [place]
 storage = "Armazenamento interno"
 usb_drive = "Drive USB"
+card = "Cartão"
 
 [installing]
 update_writing = "Etapa 1 de 3: gravando o novo sistema {p}%"
@@ -1385,3 +1388,8 @@ none = "Nada para instalar aqui"
 no_usb_drive = "Nenhum drive USB"
 connect_usb_drive = "Conecte um drive USB por OTG para ver os arquivos dele aqui."
 usb_drive_format = "Use um drive USB formatado em FAT32 ou exFAT. {why}"
+
+# The card in the phone's own slot.
+[card]
+unreadable = "Não é possível ler este cartão"
+wanted = "Insira um cartão na entrada"
