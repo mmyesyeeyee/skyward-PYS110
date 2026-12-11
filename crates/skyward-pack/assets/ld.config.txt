@@ -1,0 +1,40 @@
+# The linker's configuration in this recovery, which init copies to
+# /linkerconfig/ld.config.txt as the first thing it does.
+#
+# Android's own system generates this file at startup from what the phone
+# carries, through a program this ramdisk does not have; a recovery uses one
+# written out beforehand. Without one the linker says on every program
+# started that it could not find one and falls back to the directories named
+# in the program's own runpath, which is enough for the programs here and
+# noise in the kernel log for every one of them.
+#
+# The shape: `dir.<name>` gives a directory, and `[<name>]` is the section
+# its programs read. Every directory named above must have a section, or the
+# linker reports "section not found" for every program started from it and
+# falls back to the default configuration anyway. A section defines the
+# namespaces its programs look libraries up through; `default` is the one
+# every section has, and `additional.namespaces` lists the others, which the
+# section must then define itself.
+
+dir.system = /system/bin
+dir.system.lib = /system/lib64
+dir.vendor = /vendor/bin
+dir.vendor.lib = /vendor/lib64
+
+[system]
+namespace.default.isolated = true
+namespace.default.search.paths = /system/lib64
+namespace.default.permitted.paths = /system/lib64
+namespace.default.asan.search.paths = /system/lib64
+namespace.default.asan.permitted.paths = /system/lib64
+
+[vendor]
+namespace.default.isolated = true
+namespace.default.search.paths = /system/lib64
+namespace.default.search.paths += /vendor/lib64
+namespace.default.permitted.paths = /system/lib64
+namespace.default.permitted.paths += /vendor/lib64
+namespace.default.asan.search.paths = /system/lib64
+namespace.default.asan.search.paths += /vendor/lib64
+namespace.default.asan.permitted.paths = /system/lib64
+namespace.default.asan.permitted.paths += /vendor/lib64

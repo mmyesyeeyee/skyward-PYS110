@@ -41,12 +41,17 @@ pub struct Inputs<'a> {
     pub mono_license: &'a Path,
     pub task_profiles: &'a Path,
     pub mtp_rc: &'a Path,
-    pub ld_config: &'a Path,
     pub adbd_root_lib: &'a Path,
     pub wifi_lib: Option<&'a Path>,
     pub drops: Vec<String>,
     pub out: &'a Path,
 }
+
+/// The linker configuration the recovery's init copies to
+/// `/linkerconfig/ld.config.txt` at early-init. The stock ramdisk names it
+/// there and carries nothing at that path, so the copy fails and the linker
+/// says on every program it starts that it could not find one.
+const LD_CONFIG: &[u8] = include_bytes!("../assets/ld.config.txt");
 
 /// A fragment the table names.
 struct Fragment {
@@ -279,20 +284,18 @@ pub fn build(i: &Inputs) -> Result<()> {
     for command in COMMANDS {
         rd.link(&format!("system/bin/{command}"), "recovery")?;
     }
-    let fixed: [(&str, u32, &Path); 7] = [
+    let fixed: [(&str, u32, &Path); 6] = [
         ("skyward/system-init", 0o100755, i.system_init),
         ("skyward/device.toml", 0o100644, i.config),
         ("skyward/MiSansVF.ttf", 0o100644, i.font),
         ("skyward/KirkMono-Regular.ttf", 0o100644, i.mono),
         ("skyward/KirkMono-OFL.txt", 0o100644, i.mono_license),
         ("system/etc/init/skyward-mtp.rc", 0o100644, i.mtp_rc),
-        // init copies this to /linkerconfig/ld.config.txt at early-init; the
-        // stock ramdisk names it there and carries nothing at that path.
-        ("system/etc/ld.config.txt", 0o100644, i.ld_config),
     ];
     for (name, mode, path) in fixed {
         rd.add(name, mode, read(path)?)?;
     }
+    rd.add("system/etc/ld.config.txt", 0o100644, LD_CONFIG.to_vec())?;
     if rd.find("system/etc/task_profiles.json").is_none() {
         rd.add("system/etc/task_profiles.json", 0o100644, read(i.task_profiles)?)?;
     }

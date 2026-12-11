@@ -106,9 +106,6 @@ enum Cmd {
         /// The service description file transfer is started from.
         #[arg(long)]
         mtp_rc: PathBuf,
-        /// The linker configuration the ramdisk names but does not carry.
-        #[arg(long)]
-        ld_config: PathBuf,
         /// The library that answers adbd's question about running as root.
         #[arg(long)]
         adbd_root_lib: PathBuf,
@@ -171,7 +168,6 @@ fn main() -> Result<()> {
             mono_license,
             task_profiles,
             mtp_rc,
-            ld_config,
             adbd_root_lib,
             wifi_lib,
             drops,
@@ -186,7 +182,6 @@ fn main() -> Result<()> {
             mono_license: &mono_license,
             task_profiles: &task_profiles,
             mtp_rc: &mtp_rc,
-            ld_config: &ld_config,
             adbd_root_lib: &adbd_root_lib,
             wifi_lib: wifi_lib.as_deref(),
             drops,
